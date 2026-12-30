@@ -13,6 +13,8 @@ from dolfinx.fem.petsc import LinearProblem
 from dolfinx.io import gmsh as dolfinx_gmsh
 from dolfinx.mesh import locate_entities_boundary
 
+from ..constants import VACUUM_PERMITTIVITY
+
 
 @dataclass
 class ElectrostaticResult:
@@ -172,7 +174,7 @@ class ElectrostaticSimulation:
         v = ufl.TrialFunction(V)
         w = ufl.TestFunction(V)
 
-        epsilon = self.parameters.eps_0 * self.parameters.eps_r_air
+        epsilon = VACUUM_PERMITTIVITY * self.parameters.eps_r_air
 
         a = epsilon * ufl.inner(ufl.grad(v), ufl.grad(w)) * ufl.dx
         L = fem.Constant(domain, 0.0) * w * ufl.dx

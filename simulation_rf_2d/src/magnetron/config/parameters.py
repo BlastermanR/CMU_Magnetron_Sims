@@ -1,6 +1,4 @@
 from dataclasses import dataclass
-from math import pi
-from typing import ClassVar
 
 
 @dataclass(frozen=True)
@@ -21,7 +19,6 @@ class ElectrostaticParameters:
     target_voltage: float
     ground_voltage: float
     eps_r_air: float
-    eps_0: ClassVar[float] = 8.8541878128e-12
 
 
 @dataclass(frozen=True)
@@ -36,4 +33,3 @@ class MagneticParameters:
     mu_r_air: float
     mu_r_magnet: float
     mu_r_backing: float
-    mu_0: ClassVar[float] = 4e-7 * pi

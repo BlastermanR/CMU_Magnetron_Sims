@@ -16,6 +16,7 @@ from dolfinx.mesh import locate_entities_boundary
 
 
 from ..config.parameters import MagneticParameters
+from ..constants import VACUUM_PERMEABILITY
 
 
 @dataclass
@@ -164,7 +165,7 @@ class MagnetostaticSimulation:
 
         a = (ufl.inner(ufl.grad(trial), ufl.grad(test)) / permeability) * ufl.dx
 
-        M = self.parameters.remanence / self.parameters.mu_0
+        M = self.parameters.remanence / VACUUM_PERMEABILITY
 
         source = (
             -M * test.dx(0) * dx(tags["InnerMagnet"])
@@ -207,7 +208,7 @@ class MagnetostaticSimulation:
         permeability = fem.Function(V0)
         permeability.name = "Permeability"
 
-        permeability.x.array[:] = self.parameters.mu_0 * self.parameters.mu_r_air
+        permeability.x.array[:] = VACUUM_PERMEABILITY * self.parameters.mu_r_air
 
         material_permeabilities = {
             "Target": self.parameters.mu_r_air,
@@ -221,7 +222,7 @@ class MagnetostaticSimulation:
 
         for name, mu_r in material_permeabilities.items():
             cells = cell_tags.find(tags[name])
-            permeability.x.array[cells] = self.parameters.mu_0 * mu_r
+            permeability.x.array[cells] = VACUUM_PERMEABILITY * mu_r
 
         permeability.x.scatter_forward()
         return permeability
