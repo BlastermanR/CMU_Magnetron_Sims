@@ -12,6 +12,7 @@ gas:
       mole_fraction: 1.0
 
 electric:
+  frequency_hz: 14000000.0
   target_voltage_v: -400.0
   ground_voltage_v: 0.0
   eps_r_air: 1.0

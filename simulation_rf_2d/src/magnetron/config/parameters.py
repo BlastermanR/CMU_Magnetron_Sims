@@ -19,6 +19,7 @@ class ElectrostaticParameters:
     target_voltage_v: float
     ground_voltage_v: float
     eps_r_air: float
+    frequency_hz: float
 
 
 @dataclass(frozen=True)
