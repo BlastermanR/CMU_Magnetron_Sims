@@ -1,0 +1,16 @@
+name: magnetron
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12
+  - fenics-dolfinx
+  - gmsh
+  - pyyaml
+  - numpy
+  - scipy
+  - matplotlib
+  - jupyter
+  - ipykernel
+  - pip
+  - pip:
+      - -e .
