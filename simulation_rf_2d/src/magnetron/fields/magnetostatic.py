@@ -15,7 +15,7 @@ from dolfinx.io import gmsh
 from dolfinx.mesh import locate_entities_boundary
 
 
-from .parameters import MagneticParameters
+from ..config.parameters import MagneticParameters
 
 
 @dataclass

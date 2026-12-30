@@ -3,7 +3,7 @@ from pathlib import Path
 import gmsh
 
 from .geometry import MagnetronGeometry
-from .parameters import MeshSettings
+from ..config.parameters import MeshSettings
 
 
 class MagnetronMesh:

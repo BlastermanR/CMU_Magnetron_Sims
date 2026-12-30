@@ -10,8 +10,8 @@ import numpy as np
 from scipy.interpolate import griddata
 
 if TYPE_CHECKING:
-    from .magnetostatic import SimulationResult
-    from .electrostatic import ElectrostaticResult
+    from ..fields.magnetostatic import SimulationResult
+    from ..fields.electrostatic import ElectrostaticResult
 
 
 def _interpolate_field(

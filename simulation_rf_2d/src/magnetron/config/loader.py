@@ -6,7 +6,7 @@ from pathlib import Path
 
 import yaml
 
-from ..parameters import GeometryParameters, MagneticParameters, MeshSettings, ElectrostaticParameters
+from .parameters import GeometryParameters, MagneticParameters, MeshSettings, ElectrostaticParameters
 
 
 @dataclass(frozen=True)

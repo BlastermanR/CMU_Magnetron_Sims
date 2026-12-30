@@ -3,7 +3,7 @@ from __future__ import annotations
 import gmsh
 
 from typing import Protocol
-from .parameters import GeometryParameters
+from ..config.parameters import GeometryParameters
 
 
 class MagnetronGeometry:
