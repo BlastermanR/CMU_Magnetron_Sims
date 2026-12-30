@@ -274,6 +274,11 @@ class ElectronPopulation:
         ]
         self._truncated = [False] * len(self._cascades)
 
+    def step(self, start, delta):
+        if not isfinite(delta) or delta <= 0:
+            raise ValueError("Step delta must be finite and positive.")
+        self.advance(start, start + delta)
+
     def advance(self, start, stop):
         if start != self._time or not isfinite(stop) or stop <= start:
             raise ValueError("Electron population requires consecutive time intervals.")
