@@ -49,6 +49,41 @@ class ElectronCascadeResult:
         ]
 
 
+@dataclass
+class _Track:
+    time: float
+    state: np.ndarray
+    times: list[np.ndarray] = field(init=False)
+    states: list[np.ndarray] = field(init=False)
+    collisions: list[CollisionEvent] = field(default_factory=list)
+    products: list[ParticleBirth] = field(default_factory=list)
+    status: str = "completed"
+    evaluations: int = 0
+    collision_depth: float | None = None
+
+    def __post_init__(self):
+        self.times = [np.array([self.time])]
+        self.states = [self.state.reshape(5, 1)]
+
+    def result(self):
+        messages = {
+            "completed": "Trajectory reached the requested duration.",
+            "left_domain": "Trajectory left the simulation domain.",
+            "thermalized": "Electron energy became very low in this simplified model.",
+        }
+        states = np.concatenate(self.states, axis=1).T
+        return TrajectoryResult(
+            time=np.concatenate(self.times),
+            position=states[:, :2],
+            velocity=states[:, 2:5],
+            status=self.status,
+            message=messages[self.status],
+            collisions=self.collisions,
+            products=self.products,
+            evaluations=self.evaluations,
+        )
+
+
 class ElectronTrajectory:
     def __init__(
         self,
@@ -82,88 +117,74 @@ class ElectronTrajectory:
         rtol=1e-8,
         atol=1e-10,
     ) -> TrajectoryResult:
-        x0, y0 = map(float, initial_position)
-        vx0, vy0, vz0 = map(float, initial_velocity)
-
         if not isfinite(duration) or duration <= 0:
             raise ValueError("Duration must be positive.")
+
+        method = self._validate_integrator(method, max_step)
+        dynamics = self._dynamics()
+        track = self._start_track(dynamics, 0.0, initial_position, initial_velocity)
+        self._advance_track(track, dynamics, duration, max_step, method, rtol, atol)
+        return track.result()
+
+    @staticmethod
+    def _validate_integrator(method, max_step):
         if not max_step > 0:
             raise ValueError("max_step must be positive.")
-
-        state = np.array([x0, y0, vx0, vy0, vz0], dtype=float)
-
         method = method.lower()
         if method not in ("dop853", "boris"):
             raise ValueError("Method must be 'dop853' or 'boris'.")
-        if not np.isfinite(state).all():
-            raise ValueError("Initial state must be finite.")
-        dynamics = ElectronDynamics(
+        return method
+
+    def _dynamics(self):
+        return ElectronDynamics(
             self.electric_field, self.magnetic_field, self.inside_domain,
             self.collision_data, self.gas_density,
         )
-        if not dynamics.inside(x0, y0):
+
+    @staticmethod
+    def _start_track(dynamics, time, position, velocity):
+        x, y = map(float, position)
+        vx, vy, vz = map(float, velocity)
+        state = np.array([x, y, vx, vy, vz], dtype=float)
+        if not np.isfinite(state).all():
+            raise ValueError("Initial state must be finite.")
+        if not dynamics.inside(x, y):
             raise ValueError("Initial position is outside the simulation domain.")
+        return _Track(time, state)
 
-        times = [np.array([0.0])]
-        states = [state.reshape(5, 1)]
-        collisions = []
-        products = []
-        current_time = 0.0
-        status = "completed"
-        evaluations = 0
-
-        while current_time < duration:
-            collision_threshold = None
-            if self.collision_data is not None:
-                if np.linalg.norm(state[2:5]) < 1e3:
-                    status = "thermalized"
+    def _advance_track(self, track, dynamics, stop, max_step, method, rtol, atol):
+        while track.status == "completed" and track.time < stop:
+            if self.collision_data is not None and track.collision_depth is None:
+                if np.linalg.norm(track.state[2:5]) < 1e3:
+                    track.status = "thermalized"
                     break
-                collision_threshold = -np.log(max(self.rng.random(), np.finfo(float).tiny))
+                track.collision_depth = -np.log(
+                    max(self.rng.random(), np.finfo(float).tiny)
+                )
 
-            args = (dynamics, state, current_time, duration, max_step, collision_threshold)
+            args = (dynamics, track.state, track.time, stop, max_step, track.collision_depth)
             if method == "boris":
                 segment = boris(*args)
             else:
                 segment = dop853(*args, rtol=rtol, atol=atol)
 
-            evaluations += segment.evaluations
-            start = np.searchsorted(segment.time, current_time, side="right")
-            if start < segment.time.size:
-                times.append(segment.time[start:])
-                states.append(segment.states[:, start:])
-            current_time = float(segment.time[-1])
-            status = segment.status
-            if status != "collision":
+            track.evaluations += segment.evaluations
+            first_new = np.searchsorted(segment.time, track.time, side="right")
+            if first_new < segment.time.size:
+                track.times.append(segment.time[first_new:])
+                track.states.append(segment.states[:, first_new:])
+            track.time = float(segment.time[-1])
+            track.state = segment.states[:, -1]
+            track.collision_depth = segment.remaining_collision_depth
+            if segment.status != "collision":
+                track.status = segment.status
                 break
 
-            state = handle_collision(
-                self.collision_data,
-                self.rng,
-                current_time,
-                segment.states[:, -1],
-                collisions,
-                products,
+            track.state = handle_collision(
+                self.collision_data, self.rng, track.time, track.state,
+                track.collisions, track.products,
             )
-            states[-1][:, -1] = state
-            status = "completed"
-
-        messages = {
-            "completed": "Trajectory reached the requested duration.",
-            "left_domain": "Trajectory left the simulation domain.",
-            "thermalized": "Electron energy became very low in this simplified model.",
-        }
-
-        states_array = np.concatenate(states, axis=1).T
-        return TrajectoryResult(
-            time=np.concatenate(times),
-            position=states_array[:, :2],
-            velocity=states_array[:, 2:5],
-            status=status,
-            message=messages[status],
-            collisions=collisions,
-            products=products,
-            evaluations=evaluations,
-        )
+            track.states[-1][:, -1] = track.state
 
     def solve_cascade(
         self,
@@ -226,3 +247,62 @@ class ElectronTrajectory:
 
         cascade.truncated = bool(pending)
         return cascade
+
+
+class ElectronPopulation:
+    """Advance the electron cascades to each shared synchronization time."""
+
+    def __init__(
+        self, solver, launches, *, max_step, method="dop853", max_electrons=1000,
+        rtol=1e-8, atol=1e-10,
+    ):
+        if solver.gas is None:
+            raise ValueError("Electron cascades require gas and collision data.")
+        if max_electrons < 1:
+            raise ValueError("max_electrons must be positive.")
+        self._solver = solver
+        self._method = solver._validate_integrator(method, max_step)
+        self._dynamics = solver._dynamics()
+        self._max_step = max_step
+        self._max_electrons = max_electrons
+        self._rtol = rtol
+        self._atol = atol
+        self._time = 0.0
+        self._cascades = [
+            [solver._start_track(self._dynamics, 0.0, position, velocity)]
+            for position, velocity in launches
+        ]
+        self._truncated = [False] * len(self._cascades)
+
+    def advance(self, start, stop):
+        if start != self._time or not isfinite(stop) or stop <= start:
+            raise ValueError("Electron population requires consecutive time intervals.")
+
+        for index, tracks in enumerate(self._cascades):
+            # Iterating by index allows electrons born during this interval to
+            # advance from their birth time to the same synchronization point.
+            track_index = 0
+            while track_index < len(tracks):
+                track = tracks[track_index]
+                track_index += 1
+                first_new_product = len(track.products)
+                self._solver._advance_track(
+                    track, self._dynamics, stop, self._max_step, self._method,
+                    self._rtol, self._atol,
+                )
+                for product in track.products[first_new_product:]:
+                    if product.species != "electron":
+                        continue
+                    if len(tracks) == self._max_electrons:
+                        self._truncated[index] = True
+                        continue
+                    tracks.append(self._solver._start_track(
+                        self._dynamics, product.time, product.position, product.velocity
+                    ))
+        self._time = stop
+
+    def results(self):
+        return [
+            ElectronCascadeResult([track.result() for track in tracks], truncated)
+            for tracks, truncated in zip(self._cascades, self._truncated, strict=True)
+        ]

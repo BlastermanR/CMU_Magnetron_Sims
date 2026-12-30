@@ -15,6 +15,7 @@ class Segment:
     states: np.ndarray
     status: str
     evaluations: int
+    remaining_collision_depth: float | None = None
 
 
 @dataclass
@@ -83,7 +84,12 @@ def dop853(dynamics, state, start, stop, max_step, threshold, *, rtol, atol):
     if solution.status == 1:
         exited = dynamics.inside_domain is not None and solution.t_events[0].size
         status = "left_domain" if exited else "collision"
-    return Segment(solution.t, solution.y[:5], status, solution.nfev)
+    remaining_depth = None
+    if threshold is not None and status == "completed":
+        remaining_depth = threshold - float(solution.y[5, -1])
+    return Segment(
+        solution.t, solution.y[:5], status, solution.nfev, remaining_depth
+    )
 
 
 def _rotate(vx, vy, vz, fields, dt):
@@ -161,4 +167,5 @@ def boris(dynamics, state, start, stop, max_step, threshold):
         step = min(max_step, 2 * dt, 0.24 / omega if omega else max_step)
 
     values = np.asarray(samples).T
-    return Segment(values[0], values[1:], status, evaluations)
+    remaining_depth = threshold if status == "completed" else None
+    return Segment(values[0], values[1:], status, evaluations, remaining_depth)
