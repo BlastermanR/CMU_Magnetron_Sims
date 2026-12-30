@@ -45,8 +45,8 @@ def plot_magnetic_field(
     output_path: str | Path,
     *,
     grid_shape: tuple[int, int] = (300, 250),
-    target_diameter: float = 50.8,
-    target_thickness: float = 3.0,
+    target_diameter_m: float = 0.0508,
+    target_thickness_m: float = 0.003,
 ):
     output_path = Path(output_path)
     output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -92,9 +92,9 @@ def plot_magnetic_field(
     )
 
     # target = Rectangle(
-    #     (-target_diameter / 2, 0),
-    #     target_diameter,
-    #     target_thickness,
+    #     (-target_diameter_m / 2, 0),
+    #     target_diameter_m,
+    #     target_thickness_m,
     #     fill=False,
     #     edgecolor="black",
     #     linewidth=1.5,
@@ -236,8 +236,8 @@ def plot_ionization(diagnostics, geometry, *, bins=(80, 60), bounds_m=None):
         bounds_m = ((-0.04, 0.04), (-0.03, 0.03))
     counts, x, y = diagnostics.ionization_map(bins, bounds_m)
     x, y = x * 1e3, y * 1e3
-    width = geometry.target_diameter * 1e3
-    height = geometry.target_thickness * 1e3
+    width = geometry.target_diameter_m * 1e3
+    height = geometry.target_thickness_m * 1e3
     figure, (axis, profile) = plt.subplots(
         2, 1, figsize=(10, 8), sharex=True, height_ratios=(3, 1), layout="constrained"
     )

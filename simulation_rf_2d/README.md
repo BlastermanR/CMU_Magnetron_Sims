@@ -44,3 +44,13 @@ and source energy in electronvolts. Each notebook loads both files from the RF p
 containing both files. The shared simulation step and the maximum particle
 integration step are independent. Gas species use mole fractions summing to one.
 The current collision model supports pure Ar only.
+
+## Unit naming
+
+Use snake_case names with a unit suffix for dimensional settings and public
+parameters. Examples include `target_diameter_m`, `target_voltage_v`,
+`remanence_t`, `pressure_pa`, and `duration_s`. Use `_per_` for ratios such
+as `velocity_m_per_s`. Particle energies use `_ev` and source angles
+may use `_deg`. Dimensionless settings such as `mu_r_air` and
+`mole_fraction` have no unit suffix. YAML keys and Python parameter
+attributes use the same names.

@@ -1,16 +1,16 @@
 geometry:
-  target_diameter: 0.0508
-  target_thickness: 0.003
-  magnet_height: 0.010
-  inner_magnet_diameter: 0.018
-  outer_magnet_diameter: 0.010
-  outer_magnet_ring_radius: 0.022
-  magnet_to_target_distance: 0.005
-  anode_cathode_gap: 0.003
-  anode_width: 0.004
+  target_diameter_m: 0.0508
+  target_thickness_m: 0.003
+  magnet_height_m: 0.010
+  inner_magnet_diameter_m: 0.018
+  outer_magnet_diameter_m: 0.010
+  outer_magnet_ring_radius_m: 0.022
+  magnet_to_target_distance_m: 0.005
+  anode_cathode_gap_m: 0.003
+  anode_width_m: 0.004
 
 magnetic:
-  remanence: 2.0
+  remanence_t: 2.0
   mu_r_air: 1.0
   mu_r_magnet: 1.05
   mu_r_backing: 1.0

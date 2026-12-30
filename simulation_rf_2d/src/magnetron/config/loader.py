@@ -61,29 +61,29 @@ def load_config(config_dir=None):
     geometry = _mapping(
         hardware["geometry"],
         (
-            "target_diameter",
-            "target_thickness",
-            "magnet_height",
-            "inner_magnet_diameter",
-            "outer_magnet_diameter",
-            "outer_magnet_ring_radius",
-            "magnet_to_target_distance",
-            "anode_cathode_gap",
-            "anode_width",
+            "target_diameter_m",
+            "target_thickness_m",
+            "magnet_height_m",
+            "inner_magnet_diameter_m",
+            "outer_magnet_diameter_m",
+            "outer_magnet_ring_radius_m",
+            "magnet_to_target_distance_m",
+            "anode_cathode_gap_m",
+            "anode_width_m",
         ),
         "geometry",
     )
     magnetic = _mapping(
         hardware["magnetic"],
-        ("remanence", "mu_r_air", "mu_r_magnet", "mu_r_backing"),
+        ("remanence_t", "mu_r_air", "mu_r_magnet", "mu_r_backing"),
         "magnetic",
     )
 
     # Extract and check the simulation sections.
-    mesh = _mapping(settings["mesh"], ("min_size", "max_size"), "mesh")
+    mesh = _mapping(settings["mesh"], ("min_size_m", "max_size_m"), "mesh")
     electric = _mapping(
         settings["electric"],
-        ("target_voltage", "ground_voltage", "eps_r_air"),
+        ("target_voltage_v", "ground_voltage_v", "eps_r_air"),
         "electric",
     )
     clock = _mapping(
@@ -120,8 +120,8 @@ def load_config(config_dir=None):
     for group, data in (("geometry", geometry), ("magnetic", magnetic), ("mesh", mesh)):
         for key, value in data.items():
             _number(value, f"{group}.{key}", positive=True)
-    if mesh["min_size"] > mesh["max_size"]:
-        raise ValueError("mesh.min_size must not exceed mesh.max_size")
+    if mesh["min_size_m"] > mesh["max_size_m"]:
+        raise ValueError("mesh.min_size_m must not exceed mesh.max_size_m")
 
     # Validate voltage and time settings.
     for key, value in electric.items():
@@ -164,7 +164,7 @@ def load_config(config_dir=None):
         _number(value, f"electrons.source.{key}", nonnegative=True)
     if source["energy_max_ev"] < source["energy_min_ev"]:
         raise ValueError("source maximum energy must be at least its minimum")
-    if 2 * source["edge_margin_m"] >= geometry["target_diameter"]:
+    if 2 * source["edge_margin_m"] >= geometry["target_diameter_m"]:
         raise ValueError("source edge margin leaves no launch region")
     # Build the configuration consumed by the simulation.
     return Configuration(

@@ -12,13 +12,13 @@ gas:
       mole_fraction: 1.0
 
 electric:
-  target_voltage: -400.0
-  ground_voltage: 0.0
+  target_voltage_v: -400.0
+  ground_voltage_v: 0.0
   eps_r_air: 1.0
 
 mesh:
-  min_size: 0.0001
-  max_size: 0.001
+  min_size_m: 0.0001
+  max_size_m: 0.001
 
 electrons:
   initial_count: 500

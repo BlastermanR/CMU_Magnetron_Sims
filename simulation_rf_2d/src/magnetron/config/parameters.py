@@ -3,33 +3,33 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True)
 class GeometryParameters:
-    target_diameter: float
-    target_thickness: float
-    magnet_height: float
-    inner_magnet_diameter: float
-    outer_magnet_diameter: float
-    outer_magnet_ring_radius: float
-    magnet_to_target_distance: float
-    anode_cathode_gap: float
-    anode_width: float
+    target_diameter_m: float
+    target_thickness_m: float
+    magnet_height_m: float
+    inner_magnet_diameter_m: float
+    outer_magnet_diameter_m: float
+    outer_magnet_ring_radius_m: float
+    magnet_to_target_distance_m: float
+    anode_cathode_gap_m: float
+    anode_width_m: float
 
 
 @dataclass(frozen=True)
 class ElectrostaticParameters:
-    target_voltage: float
-    ground_voltage: float
+    target_voltage_v: float
+    ground_voltage_v: float
     eps_r_air: float
 
 
 @dataclass(frozen=True)
 class MeshSettings:
-    min_size: float
-    max_size: float
+    min_size_m: float
+    max_size_m: float
 
 
 @dataclass(frozen=True)
 class MagneticParameters:
-    remanence: float
+    remanence_t: float
     mu_r_air: float
     mu_r_magnet: float
     mu_r_backing: float

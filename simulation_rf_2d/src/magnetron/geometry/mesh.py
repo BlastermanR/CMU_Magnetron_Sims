@@ -40,11 +40,11 @@ class MagnetronMesh:
         try:
             gmsh.option.setNumber(
                 "Mesh.CharacteristicLengthMin",
-                self.settings.min_size,
+                self.settings.min_size_m,
             )
             gmsh.option.setNumber(
                 "Mesh.CharacteristicLengthMax",
-                self.settings.max_size,
+                self.settings.max_size_m,
             )
 
             gmsh.model.add("magnetron")

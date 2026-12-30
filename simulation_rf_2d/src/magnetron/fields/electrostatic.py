@@ -90,9 +90,9 @@ class ElectrostaticSimulation:
                     "e_magnitude": "|E| [V/m]",
                 },
                 "boundary_conditions": {
-                    "target": self.parameters.target_voltage,
-                    "anode_left": self.parameters.ground_voltage,
-                    "anode_right": self.parameters.ground_voltage,
+                    "target": self.parameters.target_voltage_v,
+                    "anode_left": self.parameters.ground_voltage_v,
+                    "anode_right": self.parameters.ground_voltage_v,
                     "outer_boundary": "natural (zero normal flux)",
                 },
                 "model": "Charge-free electrostatics with constant permittivity",
@@ -143,7 +143,7 @@ class ElectrostaticSimulation:
         )
 
         target_bc = fem.dirichletbc(
-            self.parameters.target_voltage,
+            self.parameters.target_voltage_v,
             target_dofs,
             V,
         )
@@ -166,7 +166,7 @@ class ElectrostaticSimulation:
         anode_dofs = np.unique(np.concatenate(anode_dofs_list))
 
         ground_bc = fem.dirichletbc(
-            self.parameters.ground_voltage,
+            self.parameters.ground_voltage_v,
             anode_dofs,
             V,
         )

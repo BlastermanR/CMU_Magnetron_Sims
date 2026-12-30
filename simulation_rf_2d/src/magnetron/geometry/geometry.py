@@ -39,7 +39,7 @@ class MagnetronGeometry:
     def _create_geometry(self, geo: gmsh.model.occ):
         g = self.parameters
 
-        magnet_bottom_y = -g.magnet_to_target_distance - g.magnet_height
+        magnet_bottom_y = -g.magnet_to_target_distance_m - g.magnet_height_m
 
         return {
             "air": geo.addRectangle(
@@ -50,66 +50,66 @@ class MagnetronGeometry:
                 0.06,
             ),
             "target": geo.addRectangle(
-                -g.target_diameter / 2,
+                -g.target_diameter_m / 2,
                 0,
                 0,
-                g.target_diameter,
-                g.target_thickness,
+                g.target_diameter_m,
+                g.target_thickness_m,
             ),
             "backing_plate": geo.addRectangle(
-                -g.target_diameter / 2,
-                -g.magnet_to_target_distance,
+                -g.target_diameter_m / 2,
+                -g.magnet_to_target_distance_m,
                 0,
-                g.target_diameter,
-                g.magnet_to_target_distance,
+                g.target_diameter_m,
+                g.magnet_to_target_distance_m,
             ),
             "inner_magnet": geo.addRectangle(
-                -g.inner_magnet_diameter / 2,
+                -g.inner_magnet_diameter_m / 2,
                 magnet_bottom_y,
                 0,
-                g.inner_magnet_diameter,
-                g.magnet_height,
+                g.inner_magnet_diameter_m,
+                g.magnet_height_m,
             ),
             "outer_magnet_left": geo.addRectangle(
-                -g.outer_magnet_diameter / 2 - g.outer_magnet_ring_radius,
+                -g.outer_magnet_diameter_m / 2 - g.outer_magnet_ring_radius_m,
                 magnet_bottom_y,
                 0,
-                g.outer_magnet_diameter,
-                g.magnet_height,
+                g.outer_magnet_diameter_m,
+                g.magnet_height_m,
             ),
             "outer_magnet_right": geo.addRectangle(
-                g.outer_magnet_ring_radius - g.outer_magnet_diameter / 2,
+                g.outer_magnet_ring_radius_m - g.outer_magnet_diameter_m / 2,
                 magnet_bottom_y,
                 0,
-                g.outer_magnet_diameter,
-                g.magnet_height,
+                g.outer_magnet_diameter_m,
+                g.magnet_height_m,
             ),
             "anode_left": self._add_polygon(
                 geo,
                 [
                     (
-                        -g.target_diameter / 2 - g.anode_cathode_gap,
-                        magnet_bottom_y - g.anode_cathode_gap,
+                        -g.target_diameter_m / 2 - g.anode_cathode_gap_m,
+                        magnet_bottom_y - g.anode_cathode_gap_m,
                     ),
                     (
-                        -g.target_diameter / 2 - g.anode_cathode_gap - g.anode_width,
-                        magnet_bottom_y - g.anode_cathode_gap,
+                        -g.target_diameter_m / 2 - g.anode_cathode_gap_m - g.anode_width_m,
+                        magnet_bottom_y - g.anode_cathode_gap_m,
                     ),
                     (
-                        -g.target_diameter / 2 - g.anode_cathode_gap - g.anode_width,
-                        g.target_thickness + g.anode_width + g.anode_cathode_gap,
+                        -g.target_diameter_m / 2 - g.anode_cathode_gap_m - g.anode_width_m,
+                        g.target_thickness_m + g.anode_width_m + g.anode_cathode_gap_m,
                     ),
                     (
-                        -g.target_diameter / 2 + g.anode_width,
-                        g.target_thickness + g.anode_width + g.anode_cathode_gap,
+                        -g.target_diameter_m / 2 + g.anode_width_m,
+                        g.target_thickness_m + g.anode_width_m + g.anode_cathode_gap_m,
                     ),
                     (
-                        -g.target_diameter / 2 + g.anode_width,
-                        g.target_thickness + g.anode_cathode_gap,
+                        -g.target_diameter_m / 2 + g.anode_width_m,
+                        g.target_thickness_m + g.anode_cathode_gap_m,
                     ),
                     (
-                        -g.target_diameter / 2 - g.anode_cathode_gap,
-                        g.target_thickness + g.anode_cathode_gap,
+                        -g.target_diameter_m / 2 - g.anode_cathode_gap_m,
+                        g.target_thickness_m + g.anode_cathode_gap_m,
                     ),
                 ],
             ),
@@ -117,28 +117,28 @@ class MagnetronGeometry:
                 geo,
                 [
                     (
-                        g.target_diameter / 2 + g.anode_cathode_gap,
-                        magnet_bottom_y - g.anode_cathode_gap,
+                        g.target_diameter_m / 2 + g.anode_cathode_gap_m,
+                        magnet_bottom_y - g.anode_cathode_gap_m,
                     ),
                     (
-                        g.target_diameter / 2 + g.anode_cathode_gap + g.anode_width,
-                        magnet_bottom_y - g.anode_cathode_gap,
+                        g.target_diameter_m / 2 + g.anode_cathode_gap_m + g.anode_width_m,
+                        magnet_bottom_y - g.anode_cathode_gap_m,
                     ),
                     (
-                        g.target_diameter / 2 + g.anode_cathode_gap + g.anode_width,
-                        g.target_thickness + g.anode_width + g.anode_cathode_gap,
+                        g.target_diameter_m / 2 + g.anode_cathode_gap_m + g.anode_width_m,
+                        g.target_thickness_m + g.anode_width_m + g.anode_cathode_gap_m,
                     ),
                     (
-                        g.target_diameter / 2 - g.anode_width,
-                        g.target_thickness + g.anode_width + g.anode_cathode_gap,
+                        g.target_diameter_m / 2 - g.anode_width_m,
+                        g.target_thickness_m + g.anode_width_m + g.anode_cathode_gap_m,
                     ),
                     (
-                        g.target_diameter / 2 - g.anode_width,
-                        g.target_thickness + g.anode_cathode_gap,
+                        g.target_diameter_m / 2 - g.anode_width_m,
+                        g.target_thickness_m + g.anode_cathode_gap_m,
                     ),
                     (
-                        g.target_diameter / 2 + g.anode_cathode_gap,
-                        g.target_thickness + g.anode_cathode_gap,
+                        g.target_diameter_m / 2 + g.anode_cathode_gap_m,
+                        g.target_thickness_m + g.anode_cathode_gap_m,
                     ),
                 ],
             ),

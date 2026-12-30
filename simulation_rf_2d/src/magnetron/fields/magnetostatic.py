@@ -165,7 +165,7 @@ class MagnetostaticSimulation:
 
         a = (ufl.inner(ufl.grad(trial), ufl.grad(test)) / permeability) * ufl.dx
 
-        M = self.parameters.remanence / VACUUM_PERMEABILITY
+        M = self.parameters.remanence_t / VACUUM_PERMEABILITY
 
         source = (
             -M * test.dx(0) * dx(tags["InnerMagnet"])
