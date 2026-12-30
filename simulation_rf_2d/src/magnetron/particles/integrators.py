@@ -25,12 +25,16 @@ class ElectronDynamics:
     inside_domain: Callable | None
     collision_data: ArgonCollisionData | None
     gas_density: float | None
+    time_dependent_electric: bool = False
 
     def inside(self, x, y):
         return self.inside_domain is None or bool(self.inside_domain(x, y))
 
-    def fields(self, x, y):
-        ex, ey, ez = self.electric_field(x, y)
+    def fields(self, x, y, time=0.0):
+        if self.time_dependent_electric:
+            ex, ey, ez = self.electric_field(x, y, time)
+        else:
+            ex, ey, ez = self.electric_field(x, y)
         bx, by, bz = self.magnetic_field(x, y)
         if not all(map(isfinite, (ex, ey, ez, bx, by, bz))):
             raise ValueError(f"Non-finite field encountered at x={x}, y={y}.")
@@ -50,7 +54,7 @@ class ElectronDynamics:
             return derivative
 
         # Lorentz force per unit mass in three velocity components.
-        ex, ey, ez, bx, by, bz = self.fields(x, y)
+        ex, ey, ez, bx, by, bz = self.fields(x, y, time)
         derivative[2] = ELECTRON_CHARGE_TO_MASS * (ex + vy * bz - vz * by)
         derivative[3] = ELECTRON_CHARGE_TO_MASS * (ey + vz * bx - vx * bz)
         derivative[4] = ELECTRON_CHARGE_TO_MASS * (ez + vx * by - vy * bx)
@@ -136,7 +140,7 @@ def boris(dynamics, state, start, stop, max_step, threshold):
             step = 0.5 * dt
             continue
 
-        fields = dynamics.fields(mx, my)
+        fields = dynamics.fields(mx, my, time + 0.5 * dt)
         evaluations += 1
         omega = abs(ELECTRON_CHARGE_TO_MASS) * hypot(*fields[3:])
         # Limit the magnetic rotation per step for accuracy.

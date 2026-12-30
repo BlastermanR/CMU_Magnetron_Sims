@@ -36,9 +36,18 @@ def run_particles(config, mesh_path, electric_result, magnetic_result,
              "Bx": current["magnetic"].bx, "By": current["magnetic"].by},
         )
     field_interpolator = rebuild_interpolator()
-    def electric_field(x, y):
+    # One periodic table and one unit-voltage spatial map describe the drive.
+    phase_samples = np.sin(2.0 * np.pi * np.arange(4096) / 4096)
+    def electric_field(x, y, time):
         values = field_interpolator.evaluate_components(x, y)
-        return values[0], values[1], 0.0
+        phase = (time * config.electric.frequency_hz % 1.0) * len(phase_samples)
+        index = int(phase)
+        fraction = phase - index
+        sine = (1.0 - fraction) * phase_samples[index] + fraction * phase_samples[(index + 1) % len(phase_samples)]
+        voltage = config.electric.initial_bias_voltage
+        if config.field_updates["electric"]["enabled"]:
+            voltage += config.electric.rf_voltage_peak_v * sine
+        return voltage * values[0], voltage * values[1], 0.0
     def magnetic_field(x, y):
         values = field_interpolator.evaluate_components(x, y)
         return values[2], values[3], 0.0
@@ -71,13 +80,10 @@ def run_particles(config, mesh_path, electric_result, magnetic_result,
         gas=argon,
         collision_data=collision_data,
         seed=config.simulation["collision_seed"],
+        time_dependent_electric=True,
     )
 
     print(f"Argon number density: {argon.number_density():.3e} m⁻³")
-
-    import numpy as np
-
-    from time import perf_counter
 
     rng = np.random.default_rng(config.simulation["launch_seed"])
 
@@ -125,17 +131,6 @@ def run_particles(config, mesh_path, electric_result, magnetic_result,
         rtol=config.electrons["integration"]["rtol"], atol=config.electrons["integration"]["atol"],
     )
     def advance(start, delta):
-        nonlocal field_interpolator
-        changed = False
-        if start > 0:
-            if config.field_updates["electric"]["enabled"]:
-                current["electric"] = electric_solver.solve(results_dir)
-                changed = True
-            if config.field_updates["magnetic"]["enabled"]:
-                current["magnetic"] = magnetic_solver.solve(results_dir)
-                changed = True
-        if changed:
-            field_interpolator = rebuild_interpolator()
         electrons.step(start, delta)
     simulation = SimulationStepper(advance)
     while simulation.time < duration:

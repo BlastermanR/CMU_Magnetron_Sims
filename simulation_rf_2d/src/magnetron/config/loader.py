@@ -65,16 +65,23 @@ def load_config(config_dir=None):
     updates = settings["field_updates"]
     if not isinstance(updates, dict):
         raise ValueError("field_updates must be a mapping")
-    unknown = updates.keys() - {"electric", "magnetic"}
+    unknown = updates.keys() - {"electric", "magnetic", "plasma_feedback"}
     if unknown:
         raise ValueError(f"field_updates: unknown {sorted(unknown)}")
-    field_updates = {}
+    feedback = updates.get("plasma_feedback", False)
+    if not isinstance(feedback, bool):
+        raise ValueError("field_updates.plasma_feedback must be a boolean")
+    if feedback:
+        raise ValueError("Plasma field feedback is not yet implemented")
+    field_updates = {"plasma_feedback": feedback}
     for name in ("electric", "magnetic"):
         entry = updates.get(name, {"enabled": False})
         _mapping(entry, ("enabled",), f"field_updates.{name}")
         if not isinstance(entry["enabled"], bool):
             raise ValueError(f"field_updates.{name}.enabled must be a boolean")
         field_updates[name] = {"enabled": entry["enabled"]}
+    if field_updates["magnetic"]["enabled"]:
+        raise ValueError("Magnetic field updates are not yet implemented")
 
     # Extract and check the hardware sections.
     geometry = _mapping(
@@ -102,7 +109,7 @@ def load_config(config_dir=None):
     mesh = _mapping(settings["mesh"], ("min_size_m", "max_size_m"), "mesh")
     electric = _mapping(
         settings["electric"],
-        ("target_voltage_v", "ground_voltage_v", "eps_r_air", "frequency_hz", "rf_voltage_peak_v"),
+        ("initial_bias_voltage", "ground_voltage_v", "eps_r_air", "frequency_hz", "rf_voltage_peak_v"),
         "electric",
     )
     clock = _mapping(

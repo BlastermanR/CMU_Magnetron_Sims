@@ -93,8 +93,10 @@ class ElectronTrajectory:
         gas: ArgonGas | None = None,
         collision_data: ArgonCollisionData | None = None,
         seed: int | None = None,
+        time_dependent_electric: bool = False,
     ):
         self.electric_field = electric_field
+        self.time_dependent_electric = time_dependent_electric
         self.magnetic_field = magnetic_field
         self.inside_domain = inside_domain
         self.gas = gas
@@ -138,7 +140,7 @@ class ElectronTrajectory:
     def _dynamics(self):
         return ElectronDynamics(
             self.electric_field, self.magnetic_field, self.inside_domain,
-            self.collision_data, self.gas_density,
+            self.collision_data, self.gas_density, self.time_dependent_electric,
         )
 
     @staticmethod
@@ -227,22 +229,13 @@ class ElectronTrajectory:
             if remaining_time <= 0:
                 continue
 
-            trajectory = self.solve(
-                position,
-                velocity,
-                remaining_time,
-                max_step=max_step,
-                method=method,
-                rtol=rtol,
-                atol=atol,
-            )
-            trajectory.time += birth_time
-
-            for collision in trajectory.collisions:
-                collision.time += birth_time
+            dynamics = self._dynamics()
+            track = self._start_track(dynamics, birth_time, position, velocity)
+            integrator = self._validate_integrator(method, max_step)
+            self._advance_track(track, dynamics, duration, max_step, integrator, rtol, atol)
+            trajectory = track.result()
 
             for product in trajectory.products:
-                product.time += birth_time
                 if product.species == "electron" and product.time < duration:
                     pending.append((product.time, product.position, product.velocity))
 

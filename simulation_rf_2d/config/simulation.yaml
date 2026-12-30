@@ -14,7 +14,7 @@ gas:
 electric:
   frequency_hz: 14000000.0
   rf_voltage_peak_v: 100.0
-  target_voltage_v: -400.0
+  initial_bias_voltage: 0.0
   ground_voltage_v: 0.0
   eps_r_air: 1.0
 
@@ -38,7 +38,8 @@ electrons:
     edge_margin_m: 0.0003
 
 field_updates:
+  plasma_feedback: false
   electric:
-    enabled: false
+    enabled: true
   magnetic:
     enabled: false
