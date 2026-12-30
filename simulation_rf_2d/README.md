@@ -54,3 +54,7 @@ as `velocity_m_per_s`. Particle energies use `_ev` and source angles
 may use `_deg`. Dimensionless settings such as `mu_r_air` and
 `mole_fraction` have no unit suffix. YAML keys and Python parameter
 attributes use the same names.
+
+## Combined simulation
+
+Run notebooks/run_simulation.ipynb in order. Field update switches in config/simulation.yaml independently enable field refresh at shared step boundaries. Outputs default to results/combined.

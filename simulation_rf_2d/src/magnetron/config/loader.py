@@ -1,6 +1,6 @@
 """Load validated RF simulation and hardware settings."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from math import isfinite
 from pathlib import Path
 
@@ -18,6 +18,7 @@ class Configuration:
     simulation: dict
     gas: dict
     electrons: dict
+    field_updates: dict = field(default_factory=lambda: {name: {"enabled": False} for name in ("electric", "magnetic")})
 
 
 def _mapping(value, keys, location):
@@ -51,11 +52,29 @@ def load_config(config_dir=None):
     hardware = _mapping(
         read("hardware.yaml"), ("geometry", "magnetic"), "hardware"
     )
+    raw_settings = read("simulation.yaml")
+    if isinstance(raw_settings, dict):
+        raw_settings = dict(raw_settings)
+        raw_settings.setdefault("field_updates", {})
     settings = _mapping(
-        read("simulation.yaml"),
-        ("simulation", "gas", "electric", "mesh", "electrons"),
+        raw_settings,
+        ("simulation", "gas", "electric", "mesh", "electrons", "field_updates"),
         "simulation file",
     )
+
+    updates = settings["field_updates"]
+    if not isinstance(updates, dict):
+        raise ValueError("field_updates must be a mapping")
+    unknown = updates.keys() - {"electric", "magnetic"}
+    if unknown:
+        raise ValueError(f"field_updates: unknown {sorted(unknown)}")
+    field_updates = {}
+    for name in ("electric", "magnetic"):
+        entry = updates.get(name, {"enabled": False})
+        _mapping(entry, ("enabled",), f"field_updates.{name}")
+        if not isinstance(entry["enabled"], bool):
+            raise ValueError(f"field_updates.{name}.enabled must be a boolean")
+        field_updates[name] = {"enabled": entry["enabled"]}
 
     # Extract and check the hardware sections.
     geometry = _mapping(
@@ -175,4 +194,5 @@ def load_config(config_dir=None):
         simulation=clock,
         gas=gas,
         electrons=electrons,
+        field_updates=field_updates,
     )
