@@ -102,7 +102,7 @@ def load_config(config_dir=None):
     mesh = _mapping(settings["mesh"], ("min_size_m", "max_size_m"), "mesh")
     electric = _mapping(
         settings["electric"],
-        ("target_voltage_v", "ground_voltage_v", "eps_r_air", "frequency_hz"),
+        ("target_voltage_v", "ground_voltage_v", "eps_r_air", "frequency_hz", "rf_voltage_peak_v"),
         "electric",
     )
     clock = _mapping(
@@ -144,7 +144,7 @@ def load_config(config_dir=None):
 
     # Validate voltage and time settings.
     for key, value in electric.items():
-        _number(value, f"electric.{key}", positive=key in ("eps_r_air", "frequency_hz"))
+        _number(value, f"electric.{key}", positive=key in ("eps_r_air", "frequency_hz"), nonnegative=key == "rf_voltage_peak_v")
     for key, value in clock.items():
         _number(
             value,
