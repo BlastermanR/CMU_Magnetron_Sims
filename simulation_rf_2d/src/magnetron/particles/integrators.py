@@ -37,6 +37,7 @@ class ElectronDynamics:
         return ex, ey, ez, bx, by, bz
 
     def rate(self, speed):
+        # Collision frequency is gas density times cross section times speed.
         energy = 0.5 * ELECTRON_MASS * speed**2 / ELEMENTARY_CHARGE
         return self.gas_density * self.collision_data.total_cross_section(energy) * speed
 
@@ -48,12 +49,14 @@ class ElectronDynamics:
             derivative[2:] = 0.0
             return derivative
 
+        # Lorentz force per unit mass in three velocity components.
         ex, ey, ez, bx, by, bz = self.fields(x, y)
         derivative[2] = ELECTRON_CHARGE_TO_MASS * (ex + vy * bz - vz * by)
         derivative[3] = ELECTRON_CHARGE_TO_MASS * (ey + vz * bx - vx * bz)
         derivative[4] = ELECTRON_CHARGE_TO_MASS * (ez + vx * by - vy * bx)
         if self.collision_data is not None:
             velocity = state[2:5]
+            # Integrate collision frequency to locate the next random event.
             derivative[5] = self.rate(np.sqrt(np.dot(velocity, velocity)))
         return derivative
 
@@ -94,6 +97,7 @@ def dop853(dynamics, state, start, stop, max_step, threshold, *, rtol, atol):
 
 def _rotate(vx, vy, vz, fields, dt):
     ex, ey, ez, bx, by, bz = fields
+    # Boris update applies two electric kicks around a magnetic rotation.
     half = 0.5 * ELECTRON_CHARGE_TO_MASS * dt
     ux, uy, uz = vx + half * ex, vy + half * ey, vz + half * ez
     tx, ty, tz = half * bx, half * by, half * bz
@@ -135,6 +139,7 @@ def boris(dynamics, state, start, stop, max_step, threshold):
         fields = dynamics.fields(mx, my)
         evaluations += 1
         omega = abs(ELECTRON_CHARGE_TO_MASS) * hypot(*fields[3:])
+        # Limit the magnetic rotation per step for accuracy.
         if omega * dt > 0.25:
             step = 0.24 / omega
             continue
@@ -150,6 +155,7 @@ def boris(dynamics, state, start, stop, max_step, threshold):
 
         if threshold is not None:
             new_rate = dynamics.rate(hypot(wx, wy, wz))
+            # Integrate the rate with the trapezoidal rule.
             depth = 0.5 * dt * (rate + new_rate)
             if depth >= threshold:
                 if dt > event_tol:

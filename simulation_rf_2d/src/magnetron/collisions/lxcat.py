@@ -51,6 +51,7 @@ def make_argon_collision_data(path: str | Path | None = None) -> ArgonCollisionD
         else:
             raise ValueError(f"Unterminated LXCat table for {name}.")
 
+        # Store each LXCat table under its collision process.
         table = CrossSectionTable(energies, values)
         if process == "ELASTIC":
             if elastic is not None:

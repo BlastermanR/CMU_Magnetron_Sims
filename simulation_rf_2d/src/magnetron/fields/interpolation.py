@@ -16,6 +16,7 @@ class FieldInterpolator2D:
             ],
             dtype=float,
         )
+        # Deduplicate coordinates before building the field interpolator.
         self.points = np.unique(
             np.round(dof_coordinates, decimals=12),
             axis=0,

@@ -142,6 +142,7 @@ class ElectrostaticSimulation:
             target_cells,
         )
 
+        # Fix the potential throughout the target region.
         target_bc = fem.dirichletbc(
             self.parameters.target_voltage_v,
             target_dofs,
@@ -176,6 +177,7 @@ class ElectrostaticSimulation:
 
         epsilon = VACUUM_PERMITTIVITY * self.parameters.eps_r_air
 
+        # Assemble the charge-free electrostatic equation.
         a = epsilon * ufl.inner(ufl.grad(v), ufl.grad(w)) * ufl.dx
         L = fem.Constant(domain, 0.0) * w * ufl.dx
 

@@ -67,6 +67,7 @@ def handle_collision(
     if total <= 0.0:
         return state
 
+    # Select a collision channel in proportion to its cross section.
     probabilities = cross_sections / total
     process_index = int(rng.choice(len(cross_sections), p=probabilities))
 
@@ -92,6 +93,7 @@ def handle_collision(
     else:
         kind = "ionization"
         process_name = "ionization"
+        # Share the energy remaining after ionization equally between electrons.
         available_energy = max(
             0.0,
             energy_before - data.ionization_threshold_ev,

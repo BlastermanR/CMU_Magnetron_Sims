@@ -158,6 +158,7 @@ class ElectronTrajectory:
                 if np.linalg.norm(track.state[2:5]) < 1e3:
                     track.status = "thermalized"
                     break
+                # Draw the integrated rate at which the next collision occurs.
                 track.collision_depth = -np.log(
                     max(self.rng.random(), np.finfo(float).tiny)
                 )
@@ -175,6 +176,7 @@ class ElectronTrajectory:
                 track.states.append(segment.states[:, first_new:])
             track.time = float(segment.time[-1])
             track.state = segment.states[:, -1]
+            # Carry the unused collision depth across synchronization steps.
             track.collision_depth = segment.remaining_collision_depth
             if segment.status != "collision":
                 track.status = segment.status
@@ -218,6 +220,7 @@ class ElectronTrajectory:
         )
         cascade = ElectronCascadeResult()
 
+        # Track secondaries from their birth times until the duration ends.
         while pending and len(cascade.trajectories) < max_electrons:
             birth_time, position, velocity = pending.popleft()
             remaining_time = duration - birth_time

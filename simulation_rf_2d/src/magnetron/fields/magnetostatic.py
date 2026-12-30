@@ -165,6 +165,7 @@ class MagnetostaticSimulation:
 
         a = (ufl.inner(ufl.grad(trial), ufl.grad(test)) / permeability) * ufl.dx
 
+        # Magnetization supplies the source term in the magnet regions.
         M = self.parameters.remanence_t / VACUUM_PERMEABILITY
 
         source = (
@@ -185,6 +186,7 @@ class MagnetostaticSimulation:
 
         Q = fem.functionspace(domain, ("Lagrange", 1))
 
+        # Recover B from derivatives of the out-of-plane vector potential.
         bx = self._project(potential.dx(1), Q, prefix="bx_")
         bx.name = "B_x"
 
@@ -210,6 +212,7 @@ class MagnetostaticSimulation:
 
         permeability.x.array[:] = VACUUM_PERMEABILITY * self.parameters.mu_r_air
 
+        # Assign material properties using the mesh physical groups.
         material_permeabilities = {
             "Target": self.parameters.mu_r_air,
             "InnerMagnet": self.parameters.mu_r_magnet,

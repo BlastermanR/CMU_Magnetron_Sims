@@ -21,6 +21,7 @@ class SimulationStepper:
         stop = self.time + delta
         if not isfinite(stop) or stop <= self.time:
             raise ValueError("Step delta cannot advance simulation time.")
+        # Advance each component over the same interval before moving the clock.
         for advance in self._components:
             advance(self.time, delta)
         self.time = stop
