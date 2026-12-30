@@ -14,7 +14,7 @@ gas:
 electric:
   frequency_hz: 14000000.0
   rf_voltage_peak_v: 100.0
-  initial_bias_voltage: 0.0
+  initial_bias_voltage: -100.0
   ground_voltage_v: 0.0
   eps_r_air: 1.0
 
@@ -23,7 +23,8 @@ mesh:
   max_size_m: 0.001
 
 electrons:
-  initial_count: 500
+  max_live_electrons: 1000
+  fixed_primary_count: 1000  # null enables vacancy-based refills
   max_cascade_electrons: 32
   integration:
     method: boris

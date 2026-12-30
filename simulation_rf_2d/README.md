@@ -45,7 +45,16 @@ The electric field follows the RF waveform with a configurable fixed bias voltag
 The magnetic field is static and plasma feedback is not implemented. Each notebook loads both files from the RF project's
 `config/` directory. `load_config(config_dir)` accepts an alternate directory
 containing both files. The shared simulation step and the maximum particle
-integration step are independent. Gas species use mole fractions summing to one.
+integration step are independent. The source launches electrons at staggered times
+throughout `simulation.duration_s`. The `electrons.max_live_electrons` setting
+(default 1000) caps the combined live primary and secondary population. The source
+fills available slots across each shared step, with slots freed by losses available
+in the next step. For matched bias runs, set `electrons.fixed_primary_count`
+(current default 1000). Births are evenly spaced across the duration, and the
+launch seed controls the initial states. Keep the duration, RF frequency, mesh,
+and source settings fixed to match birth phases and initial states. Set the count
+to `null` for the refill source. Fixed mode reserves capacity for all remaining
+primary launches, which can limit how many secondaries are tracked. Gas species use mole fractions summing to one.
 The current collision model supports pure Ar only.
 
 ## Unit naming

@@ -120,9 +120,15 @@ def load_config(config_dir=None):
     gas = _mapping(
         settings["gas"], ("pressure_pa", "temperature_k", "species"), "gas"
     )
+    electron_settings = settings["electrons"]
+    if isinstance(electron_settings, dict):
+        electron_settings = dict(electron_settings)
+        electron_settings.setdefault("fixed_primary_count", None)
+        if "max_live_electrons" not in electron_settings:
+            electron_settings["max_live_electrons"] = electron_settings.pop("initial_count", 1000)
     electrons = _mapping(
-        settings["electrons"],
-        ("initial_count", "max_cascade_electrons", "integration", "source"),
+        electron_settings,
+        ("max_live_electrons", "fixed_primary_count", "max_cascade_electrons", "integration", "source"),
         "electrons",
     )
     integration = _mapping(
@@ -178,8 +184,13 @@ def load_config(config_dir=None):
         raise ValueError("Only pure Ar is currently supported by the collision model")
 
     # Validate particle counts and integration settings.
-    for key in ("initial_count", "max_cascade_electrons"):
+    for key in ("max_live_electrons", "max_cascade_electrons"):
         _number(electrons[key], f"electrons.{key}", positive=True, integer=True)
+    fixed_count = electrons["fixed_primary_count"]
+    if fixed_count is not None:
+        _number(fixed_count, "electrons.fixed_primary_count", positive=True, integer=True)
+        if fixed_count > electrons["max_live_electrons"]:
+            raise ValueError("electrons.fixed_primary_count must not exceed electrons.max_live_electrons")
     if integration["method"] not in ("boris", "dop853"):
         raise ValueError("electrons.integration.method must be boris or dop853")
     for key in ("max_step_s", "rtol", "atol"):
