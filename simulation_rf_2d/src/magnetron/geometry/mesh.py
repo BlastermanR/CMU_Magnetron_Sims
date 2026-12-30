@@ -21,10 +21,10 @@ class MagnetronMesh:
     def __init__(
         self,
         geometry: MagnetronGeometry,
-        settings: MeshSettings | None = None,
+        settings: MeshSettings,
     ):
         self.geometry = geometry
-        self.settings = settings or MeshSettings()
+        self.settings = settings
 
     def generate(self, output_path):
         output_path = Path(output_path)
