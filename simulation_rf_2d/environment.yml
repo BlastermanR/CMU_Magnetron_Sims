@@ -11,6 +11,7 @@ dependencies:
   - matplotlib
   - jupyter
   - ipykernel
+  - pillow
   - pip
   - pip:
       - -e .

@@ -1,9 +1,11 @@
 {
   "mesh": "/home/ryanb/codespace/sputtering/CMU_Magnetron_Sims/simulation_rf_2d/results/combined/mesh.msh",
   "parameters": {
-    "target_voltage_v": -400.0,
+    "initial_bias_voltage": -100.0,
     "ground_voltage_v": 0.0,
-    "eps_r_air": 1.0
+    "eps_r_air": 1.0,
+    "frequency_hz": 14000000.0,
+    "rf_voltage_peak_v": 100.0
   },
   "fields": {
     "potential": "V [V]",
@@ -12,10 +14,14 @@
     "e_magnitude": "|E| [V/m]"
   },
   "boundary_conditions": {
-    "target": -400.0,
+    "target": 1.0,
     "anode_left": 0.0,
     "anode_right": 0.0,
     "outer_boundary": "natural (zero normal flux)"
   },
-  "model": "Charge-free electrostatics with constant permittivity"
+  "model": "Normalized charge-free electric field map, 1 V target to ground",
+  "rf_frequency_hz": 14000000.0,
+  "rf_voltage_peak_v": 100.0,
+  "initial_bias_voltage": -100.0,
+  "plasma_feedback": false
 }

@@ -37,7 +37,7 @@ class ElectrostaticSimulation:
         self.parameters = parameters
         self.comm = comm
 
-    def solve(self, results_dir):
+    def solve(self, results_dir, *, target_voltage_v=1.0, ground_voltage_v=0.0):
         results_dir = Path(results_dir)
         results_dir.mkdir(parents=True, exist_ok=True)
 
@@ -66,6 +66,7 @@ class ElectrostaticSimulation:
             cell_tags,
             target_tag,
             anode_tags,
+            target_voltage_v, ground_voltage_v,
         )
         ex, ey, e_magnitude = self._calculate_electric_field(domain, potential)
 
@@ -90,12 +91,16 @@ class ElectrostaticSimulation:
                     "e_magnitude": "|E| [V/m]",
                 },
                 "boundary_conditions": {
-                    "target": self.parameters.target_voltage_v,
-                    "anode_left": self.parameters.ground_voltage_v,
-                    "anode_right": self.parameters.ground_voltage_v,
+                    "target": target_voltage_v,
+                    "anode_left": ground_voltage_v,
+                    "anode_right": ground_voltage_v,
                     "outer_boundary": "natural (zero normal flux)",
                 },
-                "model": "Charge-free electrostatics with constant permittivity",
+                "model": "Normalized charge-free electric field map, 1 V target to ground",
+                "rf_frequency_hz": self.parameters.frequency_hz,
+                "rf_voltage_peak_v": self.parameters.rf_voltage_peak_v,
+                "initial_bias_voltage": self.parameters.initial_bias_voltage,
+                "plasma_feedback": False,
             }
             metadata_file.write_text(
                 json.dumps(metadata, indent=2),
@@ -116,6 +121,27 @@ class ElectrostaticSimulation:
         )
 
     @staticmethod
+    def field_at_voltage(result, voltage, ground_voltage=0.0):
+        """Create a phase snapshot from the normalized, charge-free solution."""
+        def scaled(function, factor, offset=0.0):
+            copy = fem.Function(function.function_space)
+            copy.name = function.name
+            copy.x.array[:] = factor * function.x.array + offset
+            copy.x.scatter_forward()
+            return copy
+
+        return ElectrostaticResult(
+            directory=result.directory,
+            fields_file=result.fields_file,
+            metadata_file=result.metadata_file,
+            domain=result.domain,
+            potential=scaled(result.potential, voltage, ground_voltage),
+            ex=scaled(result.ex, voltage),
+            ey=scaled(result.ey, voltage),
+            e_magnitude=scaled(result.e_magnitude, abs(voltage)),
+        )
+
+    @staticmethod
     def _find_physical_group_tag(physical_groups, group_name):
         if group_name not in physical_groups:
             available = ", ".join(sorted(physical_groups.keys()))
@@ -127,7 +153,7 @@ class ElectrostaticSimulation:
         group = physical_groups[group_name]
         return group.tag if hasattr(group, "tag") else int(group)
 
-    def _solve_potential(self, domain, cell_tags, target_tag, anode_tags):
+    def _solve_potential(self, domain, cell_tags, target_tag, anode_tags, target_voltage_v, ground_voltage_v):
         tdim = domain.topology.dim
 
         V = fem.functionspace(domain, ("Lagrange", 1))
@@ -144,7 +170,7 @@ class ElectrostaticSimulation:
 
         # Fix the potential throughout the target region.
         target_bc = fem.dirichletbc(
-            self.parameters.target_voltage_v,
+            target_voltage_v,
             target_dofs,
             V,
         )
@@ -167,7 +193,7 @@ class ElectrostaticSimulation:
         anode_dofs = np.unique(np.concatenate(anode_dofs_list))
 
         ground_bc = fem.dirichletbc(
-            self.parameters.ground_voltage_v,
+            ground_voltage_v,
             anode_dofs,
             V,
         )

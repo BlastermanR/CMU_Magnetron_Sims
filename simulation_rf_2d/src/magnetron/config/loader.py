@@ -65,16 +65,23 @@ def load_config(config_dir=None):
     updates = settings["field_updates"]
     if not isinstance(updates, dict):
         raise ValueError("field_updates must be a mapping")
-    unknown = updates.keys() - {"electric", "magnetic"}
+    unknown = updates.keys() - {"electric", "magnetic", "plasma_feedback"}
     if unknown:
         raise ValueError(f"field_updates: unknown {sorted(unknown)}")
-    field_updates = {}
+    feedback = updates.get("plasma_feedback", False)
+    if not isinstance(feedback, bool):
+        raise ValueError("field_updates.plasma_feedback must be a boolean")
+    if feedback:
+        raise ValueError("Plasma field feedback is not yet implemented")
+    field_updates = {"plasma_feedback": feedback}
     for name in ("electric", "magnetic"):
         entry = updates.get(name, {"enabled": False})
         _mapping(entry, ("enabled",), f"field_updates.{name}")
         if not isinstance(entry["enabled"], bool):
             raise ValueError(f"field_updates.{name}.enabled must be a boolean")
         field_updates[name] = {"enabled": entry["enabled"]}
+    if field_updates["magnetic"]["enabled"]:
+        raise ValueError("Magnetic field updates are not yet implemented")
 
     # Extract and check the hardware sections.
     geometry = _mapping(
@@ -102,7 +109,7 @@ def load_config(config_dir=None):
     mesh = _mapping(settings["mesh"], ("min_size_m", "max_size_m"), "mesh")
     electric = _mapping(
         settings["electric"],
-        ("target_voltage_v", "ground_voltage_v", "eps_r_air"),
+        ("initial_bias_voltage", "ground_voltage_v", "eps_r_air", "frequency_hz", "rf_voltage_peak_v"),
         "electric",
     )
     clock = _mapping(
@@ -113,9 +120,15 @@ def load_config(config_dir=None):
     gas = _mapping(
         settings["gas"], ("pressure_pa", "temperature_k", "species"), "gas"
     )
+    electron_settings = settings["electrons"]
+    if isinstance(electron_settings, dict):
+        electron_settings = dict(electron_settings)
+        electron_settings.setdefault("fixed_primary_count", None)
+        if "max_live_electrons" not in electron_settings:
+            electron_settings["max_live_electrons"] = electron_settings.pop("initial_count", 1000)
     electrons = _mapping(
-        settings["electrons"],
-        ("initial_count", "max_cascade_electrons", "integration", "source"),
+        electron_settings,
+        ("max_live_electrons", "fixed_primary_count", "max_cascade_electrons", "integration", "source"),
         "electrons",
     )
     integration = _mapping(
@@ -144,7 +157,7 @@ def load_config(config_dir=None):
 
     # Validate voltage and time settings.
     for key, value in electric.items():
-        _number(value, f"electric.{key}", positive=key == "eps_r_air")
+        _number(value, f"electric.{key}", positive=key in ("eps_r_air", "frequency_hz"), nonnegative=key == "rf_voltage_peak_v")
     for key, value in clock.items():
         _number(
             value,
@@ -171,8 +184,13 @@ def load_config(config_dir=None):
         raise ValueError("Only pure Ar is currently supported by the collision model")
 
     # Validate particle counts and integration settings.
-    for key in ("initial_count", "max_cascade_electrons"):
+    for key in ("max_live_electrons", "max_cascade_electrons"):
         _number(electrons[key], f"electrons.{key}", positive=True, integer=True)
+    fixed_count = electrons["fixed_primary_count"]
+    if fixed_count is not None:
+        _number(fixed_count, "electrons.fixed_primary_count", positive=True, integer=True)
+        if fixed_count > electrons["max_live_electrons"]:
+            raise ValueError("electrons.fixed_primary_count must not exceed electrons.max_live_electrons")
     if integration["method"] not in ("boris", "dop853"):
         raise ValueError("electrons.integration.method must be boris or dop853")
     for key in ("max_step_s", "rtol", "atol"):

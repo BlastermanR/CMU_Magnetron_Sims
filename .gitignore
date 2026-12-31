@@ -14,3 +14,5 @@ __pycache__
 
 # Simulation
 simulation/results
+# RF simulation results
+simulation_rf_2d/results/
