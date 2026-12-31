@@ -125,3 +125,19 @@ material-interface treatment and absorb particles by default.
 The adapter supports linear triangular meshes on one MPI rank and currently
 checks crossings against every gas-facing facet. The PIC runner will need to
 use these boundary results when it is implemented.
+
+## PIC electrostatic solver
+
+`PICElectrostaticSolver.from_tagged_conductors(gas_mesh, cell_tags,
+physical_groups)` uses the shared mesh, target and anode tags. Call
+`deposit(positions_m, charges_c, weights)` to form a charge load, then
+`solve(load, electrode_voltages_v)` with voltages for Target, AnodeLeft
+and AnodeRight. The result contains a DOLFINx potential, electric field
+energy and constrained electrode reaction charges. `electric_field(result,
+position_m)` gathers the P1 field gradient in the containing gas cell.
+The load and electrode reactions are in coulombs and include the configured
+out-of-plane depth.
+
+The operator and free-node factorization are built once per solver instance.
+The solver currently supports one MPI rank and is ready for integration with
+the PIC runner.
