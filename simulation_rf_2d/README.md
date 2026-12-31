@@ -141,3 +141,30 @@ out-of-plane depth.
 The operator and free-node factorization are built once per solver instance.
 The solver currently supports one MPI rank and is ready for integration with
 the PIC runner.
+
+## PIC electron–argon collisions
+
+The PIC collision kernel in `collisions/electron_argon.py` samples rates
+using the bundled LXCat Biagi-v7.1 dataset retrieved on 25 November 2026.
+Its SHA-256 is
+`72b36e0cefd8155498bd8ab696b61b9c76e2dcd06d87d08f5b7531664a2`.
+The file contains an elastic momentum-transfer table, three excitation
+channels with thresholds of 11.55, 13 and 14 eV, and one ionization channel
+with a 15.7 eV threshold. Table energies are in eV and cross sections in m².
+Interpolation is linear. Each active channel returns zero outside its own
+tabulated range, and rate samples report the affected channels. The elastic,
+excitation and ionization tables extend to approximately 965, 977–979 and
+981 eV respectively.
+
+Neutral argon is stationary in this electron collision model. Scattering is
+isotropic in the center-of-mass frame, with the elastic momentum-transfer
+cross section used as the isotropic total cross section. Ionization shares
+available center-of-mass energy equally between oppositely directed electrons.
+The ion carries the center-of-mass velocity. Elastic and excitation events
+record neutral recoil energy. These angular and energy-sharing choices are
+model assumptions for subsequent validation.
+
+The PIC runner will evaluate rates during each field step, retain remaining
+optical depth across steps, record out-of-range samples even when no event
+occurs, and insert the paired ionization products. The collision kernel is
+available for that integration.

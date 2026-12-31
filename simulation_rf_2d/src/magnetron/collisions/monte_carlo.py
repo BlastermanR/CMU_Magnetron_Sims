@@ -2,7 +2,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from ..constants import ELECTRON_MASS, ELEMENTARY_CHARGE
+from .kinematics import _energy_ev, _random_direction, _velocity_from_energy
 from .cross_sections import ArgonCollisionData
 
 
@@ -24,31 +24,6 @@ class CollisionEvent:
     process_name: str = ""
 
 
-def _energy_ev(velocity: np.ndarray) -> float:
-    speed = np.linalg.norm(velocity)
-    return float(0.5 * ELECTRON_MASS * speed**2 / ELEMENTARY_CHARGE)
-
-
-def _random_direction(rng: np.random.Generator) -> np.ndarray:
-    z = rng.uniform(-1.0, 1.0)
-    phi = rng.uniform(0.0, 2.0 * np.pi)
-    radius = np.sqrt(1.0 - z**2)
-
-    return np.array(
-        [
-            radius * np.cos(phi),
-            radius * np.sin(phi),
-            z,
-        ]
-    )
-
-
-def _velocity_from_energy(energy_ev: float, direction: np.ndarray) -> np.ndarray:
-    energy_ev = max(0.0, energy_ev)
-    speed = np.sqrt(2.0 * energy_ev * ELEMENTARY_CHARGE / ELECTRON_MASS)
-    return speed * direction
-
-
 def handle_collision(
     data: ArgonCollisionData,
     rng: np.random.Generator,
@@ -57,9 +32,16 @@ def handle_collision(
     collisions: list[CollisionEvent],
     products: list[ParticleBirth],
 ) -> np.ndarray:
+    """Apply one sampled collision to a [x, y, vx, vy, vz] electron state.
+
+    This simplified model keeps elastic electron energy unchanged and treats
+    the neutral or ion as stationary; it does not account for recoil.
+    Events and births are appended to the supplied lists.
+    """
     state = state.copy()
     position = state[:2].copy()
     velocity = state[2:5].copy()
+
     energy_before = _energy_ev(velocity)
 
     cross_sections = data.cross_sections(energy_before)
@@ -122,6 +104,7 @@ def handle_collision(
             )
         )
 
+    # Sample the outgoing primary independently of any secondary electron.
     new_direction = _random_direction(rng)
     state[2:5] = _velocity_from_energy(energy_after, new_direction)
 
