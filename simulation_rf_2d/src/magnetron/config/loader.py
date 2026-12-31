@@ -6,7 +6,7 @@ from pathlib import Path
 
 import yaml
 
-from .parameters import GeometryParameters, MagneticParameters, MeshSettings, ElectrostaticParameters
+from .parameters import GeometryParameters, MagneticParameters, MeshSettings, ElectrostaticParameters, PICParameters
 
 
 @dataclass(frozen=True)
@@ -19,6 +19,7 @@ class Configuration:
     gas: dict
     electrons: dict
     field_updates: dict = field(default_factory=lambda: {name: {"enabled": False} for name in ("electric", "magnetic")})
+    pic: PICParameters | None = None
 
 
 def _mapping(value, keys, location):
@@ -56,9 +57,10 @@ def load_config(config_dir=None):
     if isinstance(raw_settings, dict):
         raw_settings = dict(raw_settings)
         raw_settings.setdefault("field_updates", {})
+        raw_settings.setdefault("pic", None)
     settings = _mapping(
         raw_settings,
-        ("simulation", "gas", "electric", "mesh", "electrons", "field_updates"),
+        ("simulation", "gas", "electric", "mesh", "electrons", "field_updates", "pic"),
         "simulation file",
     )
 
@@ -71,8 +73,6 @@ def load_config(config_dir=None):
     feedback = updates.get("plasma_feedback", False)
     if not isinstance(feedback, bool):
         raise ValueError("field_updates.plasma_feedback must be a boolean")
-    if feedback:
-        raise ValueError("Plasma field feedback is not yet implemented")
     field_updates = {"plasma_feedback": feedback}
     for name in ("electric", "magnetic"):
         entry = updates.get(name, {"enabled": False})
@@ -82,6 +82,36 @@ def load_config(config_dir=None):
         field_updates[name] = {"enabled": entry["enabled"]}
     if field_updates["magnetic"]["enabled"]:
         raise ValueError("Magnetic field updates are not yet implemented")
+
+    pic = None
+    if feedback:
+        pic_settings = settings["pic"]
+        if not isinstance(pic_settings, dict):
+            raise ValueError("pic must be a mapping when plasma feedback is enabled")
+        pic_settings = dict(pic_settings)
+        pic_settings.setdefault("drive_mode", "prescribed")
+        pic_settings.setdefault("output_interval_s", None)
+        _mapping(
+            pic_settings,
+            (
+                "time_step_s", "out_of_plane_depth_m", "initial_density_per_m3",
+                "macro_particle_weight", "electron_temperature_ev",
+                "ion_temperature_ev", "drive_mode", "output_interval_s",
+            ),
+            "pic",
+        )
+        for key in (
+            "time_step_s", "out_of_plane_depth_m", "initial_density_per_m3",
+            "macro_particle_weight", "electron_temperature_ev", "ion_temperature_ev",
+        ):
+            _number(pic_settings[key], f"pic.{key}", positive=True)
+        if pic_settings["output_interval_s"] is not None:
+            _number(pic_settings["output_interval_s"], "pic.output_interval_s", positive=True)
+        if pic_settings["drive_mode"] != "prescribed":
+            raise ValueError("pic.drive_mode must be prescribed")
+        pic = PICParameters(**pic_settings)
+    elif settings["pic"] is not None:
+        raise ValueError("pic settings require field_updates.plasma_feedback: true")
 
     # Extract and check the hardware sections.
     geometry = _mapping(
@@ -213,4 +243,5 @@ def load_config(config_dir=None):
         gas=gas,
         electrons=electrons,
         field_updates=field_updates,
+        pic=pic,
     )

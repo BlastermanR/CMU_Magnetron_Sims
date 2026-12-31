@@ -42,7 +42,7 @@ time in seconds, pressure in pascals, temperature in kelvin, voltages in volts,
 frequency in hertz, and source energy in electronvolts. The electric section sets
 `frequency_hz` to 14 MHz and `rf_voltage_peak_v` to a provisional 100 V peak.
 The electric field follows the RF waveform with a configurable fixed bias voltage.
-The magnetic field is static and plasma feedback is not implemented. Each notebook loads both files from the RF project's
+The magnetic field is static. PIC configuration is available for the planned plasma feedback solver. Each notebook loads both files from the RF project's
 `config/` directory. `load_config(config_dir)` accepts an alternate directory
 containing both files. The shared simulation step and the maximum particle
 integration step are independent. The source launches electrons at staggered times
@@ -69,4 +69,36 @@ attributes use the same names.
 
 ## Combined simulation
 
-Run notebooks/run_simulation.ipynb in order. The electric update switch enables the RF waveform. The magnetic field is computed once; enabling magnetic updates or plasma feedback raises an error. Outputs default to results/combined.
+Run notebooks/run_simulation.ipynb in order. The electric update switch enables the RF waveform. The magnetic field is computed once. Magnetic updates are not implemented. Outputs default to results/combined.
+
+
+## PIC configuration
+
+The checked-in settings select the reference simulation. Copy both YAML files to
+a separate configuration directory, set `field_updates.plasma_feedback` to
+`true`, and add this block to `simulation.yaml`. These values illustrate the
+schema and are not validated operating conditions.
+
+```yaml
+pic:
+  time_step_s: 1.0e-11
+  out_of_plane_depth_m: 0.01
+  initial_density_per_m3: 1.0e15
+  macro_particle_weight: 1.0e5
+  electron_temperature_ev: 2.0
+  ion_temperature_ev: 0.026
+  drive_mode: prescribed
+  output_interval_s: 1.0e-9
+```
+
+The temperatures specify k_B T in eV for isotropic three-dimensional
+Maxwellian velocity distributions with zero mean drift. The macro-particle
+weight is the number of real particles represented by each particle. Output
+interval is optional and controls recording only. The existing launch and
+collision seeds supply the random streams. The existing RF voltage, gas and
+duration settings apply. The PIC timestep is independent of the reference
+source scheduling and maximum integration steps.
+
+`load_config` validates these settings. The particle runner raises
+`NotImplementedError` when plasma feedback is enabled until the PIC solver is
+implemented. Circuit drive is not yet available.

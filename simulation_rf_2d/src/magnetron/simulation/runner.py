@@ -29,6 +29,8 @@ class RunResult:
 def run_particles(config, mesh_path, electric_result, magnetic_result,
                   electric_solver, magnetic_solver, results_dir, *, progress=None):
     """Advance the configured electron source and optionally report progress."""
+    if config.field_updates.get("plasma_feedback", False):
+        raise NotImplementedError("PIC plasma feedback is not yet implemented")
     geometry_parameters = config.geometry
     results_dir = Path(results_dir)
     current = {"electric": electric_result, "magnetic": magnetic_result}

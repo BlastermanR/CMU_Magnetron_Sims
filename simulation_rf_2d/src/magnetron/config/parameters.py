@@ -35,3 +35,15 @@ class MagneticParameters:
     mu_r_air: float
     mu_r_magnet: float
     mu_r_backing: float
+
+
+@dataclass(frozen=True)
+class PICParameters:
+    time_step_s: float
+    out_of_plane_depth_m: float
+    initial_density_per_m3: float
+    macro_particle_weight: float
+    electron_temperature_ev: float
+    ion_temperature_ev: float
+    drive_mode: str = "prescribed"
+    output_interval_s: float | None = None

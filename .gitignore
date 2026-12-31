@@ -13,6 +13,6 @@ __pycache__
 *.FCBak
 
 # Simulation
-simulation/results
+simulation_dc/results
 # RF simulation results
 simulation_rf_2d/results/
