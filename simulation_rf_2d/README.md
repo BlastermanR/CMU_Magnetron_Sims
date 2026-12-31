@@ -102,3 +102,26 @@ source scheduling and maximum integration steps.
 `load_config` validates these settings. The particle runner raises
 `NotImplementedError` when plasma feedback is enabled until the PIC solver is
 implemented. Circuit drive is not yet available.
+
+## Gas mesh boundaries
+
+For PIC setup, construct `GasMesh(mesh_data.mesh, mesh_data.cell_tags,
+mesh_data.physical_groups, depth_m)` using the same imported DOLFINx mesh
+as the field solver. `locate_gas_cell(x, y)` returns a mesh cell ID or
+`None`. `cell_volumes_m3` maps gas cell IDs to triangle area times
+depth. `boundaries` contains gas-facing facets with physical region
+names, facet patch IDs, gas-facing normals and facet area times depth.
+Facet IDs are stable for a given imported mesh, not across remeshing.
+
+`first_crossing(start, end)` accepts two-dimensional positions in metres
+and returns the first outward impact, including its segment fraction, position
+and boundary. Its input path is expected to start in the gas or on its boundary.
+Surface-born motion directed into the gas and grazing motion do not produce an
+immediate impact. Equal-time vertex hits use the smallest facet ID. Target and
+anode facets carry target-voltage and ground labels, while outer-domain facets
+are numerical exits. Other solid interfaces retain the reference electrostatic
+material-interface treatment and absorb particles by default.
+
+The adapter supports linear triangular meshes on one MPI rank and currently
+checks crossings against every gas-facing facet. The PIC runner will need to
+use these boundary results when it is implemented.

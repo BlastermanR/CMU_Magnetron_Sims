@@ -36,13 +36,13 @@ class PICConfigurationTests(unittest.TestCase):
         self.settings["field_updates"]["plasma_feedback"] = True
         self.settings["pic"] = copy.deepcopy(PIC)
 
-    def test_existing_config_and_optional_legacy_fields(self):
+    def test_legacy_config_defaults_to_reference_mode(self):
         self.settings.pop("field_updates")
         config = self.load()
         self.assertFalse(config.field_updates["plasma_feedback"])
         self.assertIsNone(config.pic)
 
-    def test_pic_defaults_and_values(self):
+    def test_pic_loads_seed_density_and_prescribed_drive_defaults(self):
         self.enable_pic()
         config = self.load()
         self.assertTrue(config.field_updates["plasma_feedback"])
@@ -50,12 +50,12 @@ class PICConfigurationTests(unittest.TestCase):
         self.assertEqual(config.pic.drive_mode, "prescribed")
         self.assertIsNone(config.pic.output_interval_s)
 
-    def test_missing_and_invalid_settings(self):
+    def test_pic_requires_positive_finite_numeric_seed_and_timestep_settings(self):
         self.enable_pic()
         for key in PIC:
             with self.subTest(missing=key):
                 saved = self.settings["pic"].pop(key)
-                with self.assertRaises(ValueError):
+                with self.assertRaisesRegex(ValueError, "missing"):
                     self.load()
                 self.settings["pic"][key] = saved
             for value in (0, -1, True, float("nan"), float("inf"), "1 s"):
@@ -65,7 +65,7 @@ class PICConfigurationTests(unittest.TestCase):
                         self.load()
                 self.settings["pic"][key] = PIC[key]
 
-    def test_invalid_modes_and_options(self):
+    def test_rejects_unsupported_drive_invalid_options_and_disabled_feedback(self):
         self.enable_pic()
         for key, value in (("drive_mode", "circuit"), ("output_interval_s", False),
                            ("time_step_ms", 1)):
@@ -78,7 +78,7 @@ class PICConfigurationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.load()
 
-    def test_runner_rejects_unimplemented_pic(self):
+    def test_runner_raises_when_pic_solver_is_not_implemented(self):
         from magnetron.simulation.runner import run_particles
 
         self.enable_pic()
