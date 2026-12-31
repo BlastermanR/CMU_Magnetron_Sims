@@ -1,4 +1,4 @@
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 import numpy as np
 
@@ -56,63 +56,17 @@ class ArgonCollisionData:
     excitations: list[ExcitationChannel]
     ionization: CrossSectionTable
     ionization_threshold_ev: float
-    total_energy_ev: np.ndarray = field(init=False, repr=False)
-    total_sigma_m2: np.ndarray = field(init=False, repr=False)
 
     def __post_init__(self):
         if not self.excitations:
             raise ValueError("At least one argon excitation channel is required.")
         channels = [
             (self.elastic, 0.0),
-            *((c.cross_section, c.threshold_ev) for c in self.excitations),
+            *((channel.cross_section, channel.threshold_ev) for channel in self.excitations),
             (self.ionization, self.ionization_threshold_ev),
         ]
-        grid = []
         for table, threshold in channels:
             if not np.isfinite(threshold) or threshold < 0:
                 raise ValueError("Invalid collision threshold.")
-            lower = max(threshold, table.energy_ev[0])
-            upper = table.energy_ev[-1]
-            if lower > upper:
+            if max(threshold, table.energy_ev[0]) > table.energy_ev[-1]:
                 raise ValueError("Collision threshold exceeds the table range.")
-            grid.append(table.energy_ev)
-            if lower > 0:
-                grid.append([np.nextafter(lower, 0.0), lower])
-            grid.append([np.nextafter(upper, np.inf)])
-
-        self.total_energy_ev = np.unique(np.concatenate(grid))
-        self.total_sigma_m2 = np.zeros_like(self.total_energy_ev)
-        for table, threshold in channels:
-            sigma = np.interp(
-                self.total_energy_ev, table.energy_ev, table.sigma_m2, left=0.0, right=0.0
-            )
-            sigma[self.total_energy_ev < threshold] = 0.0
-            self.total_sigma_m2 += sigma
-
-    def cross_sections(self, energy_ev: float) -> np.ndarray:
-        excitation_values = [
-            channel.cross_section.get(energy_ev)
-            if energy_ev >= channel.threshold_ev
-            else 0.0
-            for channel in self.excitations
-        ]
-        ionization = (
-            self.ionization.get(energy_ev)
-            if energy_ev >= self.ionization_threshold_ev
-            else 0.0
-        )
-        return np.asarray(
-            [self.elastic.get(energy_ev), *excitation_values, ionization],
-            dtype=float,
-        )
-
-    def total_cross_section(self, energy_ev: float) -> float:
-        return float(
-            np.interp(
-                energy_ev,
-                self.total_energy_ev,
-                self.total_sigma_m2,
-                left=0.0,
-                right=0.0,
-            )
-        )

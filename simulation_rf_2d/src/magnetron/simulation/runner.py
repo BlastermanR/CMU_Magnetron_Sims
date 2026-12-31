@@ -1,179 +1,277 @@
-"""Particle setup and shared simulation loop."""
-from dataclasses import dataclass
+"""Run the serial prescribed-voltage PIC–MCC simulation."""
+
+from argparse import ArgumentParser
+from collections import Counter
+from dataclasses import asdict
+from hashlib import sha256
+import json
+import os
 from pathlib import Path
-from time import perf_counter
+from tempfile import NamedTemporaryFile
+
 import numpy as np
+from dolfinx.io import gmsh
 from mpi4py import MPI
-from dolfinx.io import gmsh as dolfinx_gmsh
-from ..collisions import ArgonGas, make_argon_collision_data
-from ..constants import ELEMENTARY_CHARGE, ELECTRON_MASS
-from ..fields import FieldInterpolator2D
-from ..geometry import make_air_domain_checker
-from ..particles import ElectronPopulation, ElectronTrajectory
-from .time_integration import SimulationStepper
+
+from ..collisions.electron_argon import bundled_argon_provenance
+from ..collisions.gas import ArgonGas
+from ..collisions.ion_argon import COVERAGE_POLICY, load_ion_argon_data
+from ..collisions.lxcat import make_argon_collision_data
+from ..config.loader import load_config
+from ..fields.magnetostatic import MagnetostaticSimulation
+from ..fields.pic_electrostatic import PICElectrostaticSolver
+from ..geometry.domain import GasMesh
+from ..geometry.geometry import MagnetronGeometry
+from ..geometry.mesh import MagnetronMesh
+from ..particles.population import ParticlePopulation, SPECIES, seed_neutral_population
+from .pic_step import CollisionModels, advance_particles
 from .rf_waveform import RFWaveform
 
-@dataclass
-class RunResult:
-    cascades: list
-    trajectories: list
-    ionizations: list
-    truncated_cascades: int
-    elapsed_s: float
-    collision_data: object
-    electric_field: object
-    magnetic_field: object
-    simulated_duration_s: float
-    live_electrons: int
 
-def run_particles(config, mesh_path, electric_result, magnetic_result,
-                  electric_solver, magnetic_solver, results_dir, *, progress=None):
-    """Advance the configured electron source and optionally report progress."""
-    if config.field_updates.get("plasma_feedback", False):
-        raise NotImplementedError("PIC plasma feedback is not yet implemented")
-    geometry_parameters = config.geometry
-    results_dir = Path(results_dir)
-    current = {"electric": electric_result, "magnetic": magnetic_result}
-    def rebuild_interpolator():
-        return FieldInterpolator2D(
-            current["electric"].domain,
-            {"Ex": current["electric"].ex, "Ey": current["electric"].ey,
-             "Bx": current["magnetic"].bx, "By": current["magnetic"].by},
+CHECKPOINT_VERSION = 1
+PARTICLE_ARRAYS = (
+    "ids", "parent_ids", "species", "positions_m", "velocities_m_per_s",
+    "weights", "birth_times_s", "collision_depths",
+)
+MAX_PARTICLES = 100_000
+MAX_EVENTS_PER_STEP = 100_000
+
+
+def _atomic_json(path, payload):
+    with NamedTemporaryFile(
+        mode="w", encoding="utf-8", dir=path.parent, delete=False,
+    ) as temporary:
+        name = Path(temporary.name)
+        try:
+            json.dump(payload, temporary, allow_nan=False)
+            temporary.write("\n")
+            temporary.close()
+            os.replace(name, path)
+        finally:
+            name.unlink(missing_ok=True)
+
+
+def _version_hash():
+    package = Path(__file__).resolve().parents[1]
+    digest = sha256()
+    for path in sorted(package.rglob("*.py")):
+        digest.update(path.relative_to(package).as_posix().encode())
+        digest.update(sha256(path.read_bytes()).digest())
+    return digest.hexdigest()
+
+
+def _population_from_checkpoint(arrays, next_id):
+    population = ParticlePopulation()
+    for name in PARTICLE_ARRAYS:
+        template = getattr(population, name)
+        data = np.asarray(arrays[name], dtype=template.dtype)
+        setattr(population, name, data.reshape((-1, *template.shape[1:])))
+    population.next_id = next_id
+    return population
+
+
+def run_particles(
+    config, results_dir, *, ion_data_path=None, collisionless=False, materials=None,
+    resume=False, steps=None, checkpoint_every_steps=100,
+    max_particles=MAX_PARTICLES, max_events=MAX_EVENTS_PER_STEP,
+):
+    """Run or resume from an accepted field step and return a compact summary.
+
+    The optional step budget allows a run to pause without changing its clock.
+    The checkpoint owns the event history so resumption cannot append duplicate hits.
+    """
+    if MPI.COMM_WORLD.size != 1:
+        raise ValueError("the PIC runner supports one MPI rank")
+    if steps is not None and (type(steps) is not int or steps < 0):
+        raise ValueError("steps must be a nonnegative integer")
+    for name, value in (
+        ("checkpoint_every_steps", checkpoint_every_steps),
+        ("max_particles", max_particles), ("max_events", max_events),
+    ):
+        if type(value) is not int or value < 1:
+            raise ValueError(f"{name} must be a positive integer")
+    if collisionless and ion_data_path is not None:
+        raise ValueError("ion data cannot be supplied for a collisionless run")
+
+    directory = Path(results_dir)
+    directory.mkdir(parents=True, exist_ok=True)
+    checkpoint = directory / "checkpoint.json"
+    if resume != checkpoint.is_file():
+        raise ValueError("resume requires an existing checkpoint; a fresh run needs a new directory")
+    mesh_path = directory / "magnetron.msh"
+    if not resume:
+        MagnetronMesh(MagnetronGeometry(config.geometry), config.mesh).generate(mesh_path)
+    mesh_data = gmsh.read_from_msh(str(mesh_path), MPI.COMM_WORLD, gdim=2)
+    gas_mesh = GasMesh(
+        mesh_data.mesh, mesh_data.cell_tags, mesh_data.physical_groups,
+        config.pic.out_of_plane_depth_m,
+    )
+    electrostatic = PICElectrostaticSolver.from_tagged_conductors(
+        gas_mesh, mesh_data.cell_tags, mesh_data.physical_groups, config.electric.eps_r_air,
+    )
+    argon = ArgonGas(config.gas["pressure_pa"], config.gas["temperature_k"])
+    electrons = None if collisionless else make_argon_collision_data()
+    ions = None if ion_data_path is None else load_ion_argon_data(ion_data_path)
+    models = CollisionModels(argon.number_density(), argon.temperature_k, electrons, ions)
+    materials = dict(materials or {})
+    unknown_surfaces = set(materials) - {
+        b.surface_id for b in gas_mesh.boundaries if b.particle_boundary != "exit"
+    }
+    if unknown_surfaces:
+        raise ValueError(f"material assignments do not match mesh surfaces: {sorted(unknown_surfaces)}")
+    manifest = {
+        "version": CHECKPOINT_VERSION,
+        "code_sha256": _version_hash(),
+        "mesh_sha256": sha256(mesh_path.read_bytes()).hexdigest(),
+        "config": asdict(config),
+        "surface_materials": {name: asdict(model) for name, model in materials.items()},
+        "electron_collisions": bundled_argon_provenance() if electrons is not None else None,
+        "ion_collisions": None if ions is None else {
+            "source": ions.source, "version": ions.version, "sha256": ions.data_sha256,
+            "energy_convention": ions.energy_convention, "out_of_range_policy": COVERAGE_POLICY,
+        },
+    }
+    fingerprint = sha256(json.dumps(manifest, sort_keys=True).encode()).hexdigest()
+    launch_rng = np.random.default_rng(config.simulation["launch_seed"])
+    rng = np.random.default_rng(config.simulation["collision_seed"])
+    if resume:
+        state = json.loads(checkpoint.read_text(encoding="utf-8"))
+        if state["fingerprint"] != fingerprint:
+            raise ValueError("checkpoint configuration, code, mesh or collision data has changed")
+        population = _population_from_checkpoint(state.pop("particles"), state.pop("next_id"))
+        launch_rng.bit_generator.state = state.pop("launch_rng")
+        rng.bit_generator.state = state.pop("collision_rng")
+        if len(population) > max_particles:
+            raise ValueError("checkpoint population exceeds the requested particle limit")
+    else:
+        population, seed = seed_neutral_population(
+            gas_mesh, config.pic, launch_rng, rng, max_pairs=max_particles // 2
         )
-    field_interpolator = rebuild_interpolator()
-    waveform = RFWaveform(config.electric.frequency_hz, config.electric.rf_voltage_peak_v,
-                          config.electric.initial_bias_voltage,
-                          config.field_updates["electric"]["enabled"])
-    def electric_field(x, y, time):
-        values = field_interpolator.evaluate_components(x, y)
-        voltage = waveform.voltage(time)
-        return voltage * values[0], voltage * values[1], 0.0
-    def magnetic_field(x, y):
-        values = field_interpolator.evaluate_components(x, y)
-        return values[2], values[3], 0.0
+        state = {
+            "fingerprint": fingerprint, "time_s": 0.0, "steps": 0, "seed": asdict(seed),
+            "impacts": [], "fast_neutrals": [], "collisions": {}, "outside_coverage": {},
+            "wall_charge_c": {}, "exit_charge_c": 0.0, "samples": [],
+        }
 
-    mesh_data = dolfinx_gmsh.read_from_msh(
-        str(mesh_path),
-        MPI.COMM_WORLD,
-        gdim=2,
+    def save():
+        _atomic_json(checkpoint, {
+            **state,
+            "particles": {name: getattr(population, name).tolist() for name in PARTICLE_ARRAYS},
+            "next_id": population.next_id,
+            "launch_rng": launch_rng.bit_generator.state,
+            "collision_rng": rng.bit_generator.state,
+        })
+
+    _atomic_json(directory / "manifest.json", manifest)
+    waveform = RFWaveform(
+        config.electric.frequency_hz, config.electric.rf_voltage_peak_v,
+        config.electric.initial_bias_voltage,
     )
-
-    air_tag = mesh_data.physical_groups["Air"].tag
-
-    inside_air = make_air_domain_checker(
-        mesh_data.mesh,
-        mesh_data.cell_tags,
-        air_tag,
+    magnetic = MagnetostaticSimulation(mesh_path, config.magnetic).solve(
+        directory / "magnetic", mesh_data=mesh_data
     )
+    ground = config.electric.ground_voltage_v
 
-    argon = ArgonGas(
-        pressure_pa=config.gas["pressure_pa"],
-        temperature_k=config.gas["temperature_k"],
-    )
+    def solve_field():
+        voltages = dict.fromkeys(electrostatic.electrode_dofs, ground)
+        voltages["Target"] = waveform.voltage(state["time_s"])
+        charge_load = electrostatic.deposit(
+            population.positions_m, population.charges_c, population.weights
+        )
+        return electrostatic.solve(charge_load, voltages)
 
-    collision_data = make_argon_collision_data()
-
-    sim = ElectronTrajectory(
-        electric_field=electric_field,
-        magnetic_field=magnetic_field,
-        inside_domain=inside_air,
-        gas=argon,
-        collision_data=collision_data,
-        seed=config.simulation["collision_seed"],
-        time_dependent_electric=True,
-    )
-
-    print(f"Argon number density: {argon.number_density():.3e} m⁻³")
-
-    rng = np.random.default_rng(config.simulation["launch_seed"])
-
-    max_live = config.electrons["max_live_electrons"]
+    dt = config.pic.time_step_s
     duration = config.simulation["duration_s"]
-    method = config.electrons["integration"]["method"]
-    max_step = config.electrons["integration"]["max_step_s"]
-    max_electrons = config.electrons["max_cascade_electrons"]
+    stride = max(1, int(np.ceil((config.pic.output_interval_s or dt) / dt)))
+    remaining_steps = steps
+    save()
+    while state["time_s"] < duration and (remaining_steps is None or remaining_steps > 0):
+        time = state["time_s"]
+        index = state["steps"]
+        stop = min(duration, (index + 1) * dt)
+        saved_rng = rng.bit_generator.state
+        try:
+            if stop <= time:
+                raise RuntimeError(f"field step cannot advance time at {time:.9g} s")
+            electric = solve_field()
 
-    source = config.electrons["source"]
-    source_y = geometry_parameters.target_thickness_m + source["target_offset_m"]
-    source_half_width = geometry_parameters.target_diameter_m / 2 - source["edge_margin_m"]
-    step_delta = config.simulation["step_s"]
+            def field_at(x, y, _time):
+                position = np.array([x, y])
+                electric_field = electrostatic.electric_field(electric, position)
+                cell = gas_mesh.locate_gas_cell(x, y)
+                point = np.array([x, y, 0.0])
+                bx = magnetic.bx.eval(point, [cell]).item()
+                by = magnetic.by.eval(point, [cell]).item()
+                return (*electric_field, bx, by, 0.0)
 
-    def make_launch(birth_time):
-        x = rng.uniform(-source_half_width, source_half_width)
-        if not inside_air(x, source_y):
-            return None
-        energy_ev = rng.uniform(source["energy_min_ev"], source["energy_max_ev"])
-        speed = np.sqrt(2.0 * energy_ev * ELEMENTARY_CHARGE / ELECTRON_MASS)
-        theta = rng.normal(0.0, np.deg2rad(source["angular_std_deg"]))
-        phi = rng.uniform(0.0, 2.0 * np.pi)
-        velocity = (
-            speed * np.sin(theta) * np.cos(phi),
-            speed * np.cos(theta),
-            speed * np.sin(theta) * np.sin(phi),
-        )
-        return birth_time, (x, source_y), velocity
+            accepted = advance_particles(
+                population, time, stop, gas_mesh, field_at, models, materials, rng,
+                max_events=max_events, max_particles=max_particles,
+            )
+        except Exception:
+            rng.bit_generator.state = saved_rng
+            save()
+            raise
 
-    def refill_launches(start, delta, count):
-        for index in range(count):
-            birth_time = start + delta * (index + 0.5) / count
-            if birth_time >= start + delta:
-                break
-            launch = make_launch(birth_time)
-            if launch is not None:
-                yield launch
+        if index % stride == 0:
+            state["samples"].append({
+                "time_s": time, "target_voltage_v": waveform.voltage(time),
+                "live_particles": len(population), "field_energy_j": electric.field_energy_j,
+            })
+        population = accepted.population
+        state["time_s"] = stop
+        state["steps"] += 1
+        for impact in accepted.impacts:
+            state["impacts"].append(asdict(impact))
+            if impact.outcome == "exit":
+                state["exit_charge_c"] += impact.weight * SPECIES[impact.species][0]
+            else:
+                name = impact.boundary.surface_id
+                wall_charge = state["wall_charge_c"]
+                wall_charge[name] = wall_charge.get(name, 0.0) + impact.charge_to_surface_c
+        state["fast_neutrals"].extend(accepted.fast_neutrals)
+        for name in ("collisions", "outside_coverage"):
+            counts = Counter(state[name])
+            counts.update(getattr(accepted, name))
+            state[name] = dict(counts)
+        if remaining_steps is not None:
+            remaining_steps -= 1
+        if state["steps"] % checkpoint_every_steps == 0:
+            save()
+    save()
+    final = solve_field()
+    live_charge = float(np.dot(population.charges_c, population.weights))
+    charge_balance = live_charge + state["exit_charge_c"] + sum(state["wall_charge_c"].values())
+    summary = {
+        "time_s": state["time_s"], "steps": state["steps"], "live_particles": len(population),
+        "target_voltage_v": waveform.voltage(state["time_s"]),
+        "field_energy_j": final.field_energy_j, "electrode_charge_c": final.electrode_charge_c,
+        "impact_count": len(state["impacts"]), "collisions": state["collisions"],
+        "outside_coverage": state["outside_coverage"], "wall_charge_c": state["wall_charge_c"],
+        "live_charge_c": live_charge, "exit_charge_c": state["exit_charge_c"],
+        "charge_balance_c": charge_balance,
+        "ion_collisions_enabled": ions is not None, "electron_collisions_enabled": electrons is not None,
+    }
+    _atomic_json(directory / "summary.json", summary)
+    return summary
 
-    fixed_count = config.electrons.get("fixed_primary_count")
-    fixed_times = fixed_launches = None
-    next_launch = 0
-    if fixed_count is not None:
-        fixed_times = (np.arange(fixed_count) + 0.5) * (duration / fixed_count)
-        fixed_launches = list(map(make_launch, fixed_times))
-        if any(launch is None for launch in fixed_launches):
-            raise ValueError("A fixed primary launch lies outside the gas domain. Check the source geometry.")
 
-    started = perf_counter()
-    electrons = ElectronPopulation(
-        sim, (), max_step=max_step, method=method, max_electrons=max_electrons,
-        max_live_electrons=max_live,
-        rtol=config.electrons["integration"]["rtol"], atol=config.electrons["integration"]["atol"],
+def main(argv=None):
+    parser = ArgumentParser(description=__doc__)
+    parser.add_argument("--config-dir", type=Path)
+    parser.add_argument("--results", type=Path, required=True)
+    parser.add_argument("--ion-data", type=Path, help="documented Ar+–Ar cross-section JSON")
+    parser.add_argument("--collisionless", action="store_true")
+    parser.add_argument("--resume", action="store_true")
+    parser.add_argument("--steps", type=int, help="pause after this many accepted steps")
+    args = parser.parse_args(argv)
+    summary = run_particles(
+        load_config(args.config_dir), args.results,
+        ion_data_path=args.ion_data, collisionless=args.collisionless,
+        resume=args.resume, steps=args.steps,
     )
+    print(json.dumps(summary, indent=2))
 
-    def advance(start, delta):
-        nonlocal next_launch
-        if fixed_launches is None:
-            vacancies = max_live - electrons.live_count
-            electrons.step(start, delta, launches=refill_launches(start, delta, vacancies))
-            return
 
-        stop = start + delta
-        end = int(np.searchsorted(fixed_times, stop, side="left"))
-        electrons.advance(
-            start, stop, launches=fixed_launches[next_launch:end],
-            reserved_primaries=len(fixed_launches) - next_launch,
-        )
-        next_launch = end
-
-    simulation = SimulationStepper(advance)
-    if progress is not None:
-        progress(simulation.time, duration, electrons.live_count)
-    while simulation.time < duration:
-        stop = (simulation.steps + 1) * step_delta
-        # Snap the last step to the requested end even if the grid rounds short.
-        if stop >= duration - 4 * np.spacing(duration):
-            stop = duration
-        simulation.step(stop - simulation.time)
-        if progress is not None:
-            progress(simulation.time, duration, electrons.live_count)
-    cascades = electrons.results()
-    return RunResult(
-        cascades=cascades,
-        trajectories=[track for cascade in cascades for track in cascade.trajectories],
-        ionizations=[event for cascade in cascades for event in cascade.ionizations],
-        truncated_cascades=sum(cascade.truncated for cascade in cascades),
-        elapsed_s=perf_counter() - started,
-        collision_data=collision_data,
-        electric_field=current["electric"],
-        magnetic_field=current["magnetic"],
-        simulated_duration_s=simulation.time,
-        live_electrons=electrons.live_count,
-    )
+if __name__ == "__main__":
+    main()

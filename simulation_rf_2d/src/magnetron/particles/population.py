@@ -111,7 +111,7 @@ class ParticlePopulation:
             setattr(self, name, values)
 
 
-def seed_neutral_population(gas_mesh, settings, launch_rng, collision_rng):
+def seed_neutral_population(gas_mesh, settings, launch_rng, collision_rng, *, max_pairs=None):
     """Seed uniformly distributed equal-weight pairs in the gas triangles.
 
     Round the total pair count to the nearest integer. Position samples use
@@ -124,6 +124,8 @@ def seed_neutral_population(gas_mesh, settings, launch_rng, collision_rng):
     if not np.isfinite(expected_pairs) or expected_pairs > np.iinfo(np.int64).max // 2:
         raise ValueError("requested particle count is too large")
     pairs = int(np.floor(expected_pairs + 0.5))
+    if max_pairs is not None and pairs > max_pairs:
+        raise ValueError(f"seed needs {pairs} pairs, exceeding the limit of {max_pairs}")
     if pairs == 0:
         raise ValueError("seed parameters produce zero particle pairs")
     selected = launch_rng.choice(len(volumes), size=pairs, p=volumes / volume)

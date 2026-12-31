@@ -54,18 +54,14 @@ class MagnetostaticSimulation:
         self.parameters = parameters
         self.comm = comm
 
-    def solve(self, results_dir):
+    def solve(self, results_dir, *, mesh_data=None):
         results_dir = Path(results_dir)
         results_dir.mkdir(parents=True, exist_ok=True)
 
-        if not self.mesh_path.exists():
-            raise FileNotFoundError(f"Mesh file not found: {self.mesh_path}")
-
-        mesh_data = gmsh.read_from_msh(
-            str(self.mesh_path),
-            self.comm,
-            gdim=2,
-        )
+        if mesh_data is None:
+            if not self.mesh_path.exists():
+                raise FileNotFoundError(f"Mesh file not found: {self.mesh_path}")
+            mesh_data = gmsh.read_from_msh(str(self.mesh_path), self.comm, gdim=2)
 
         domain = mesh_data.mesh
         cell_tags = mesh_data.cell_tags

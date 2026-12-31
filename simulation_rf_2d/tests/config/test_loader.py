@@ -33,19 +33,16 @@ class PICConfigurationTests(unittest.TestCase):
         return load_config(self.directory)
 
     def enable_pic(self):
-        self.settings["field_updates"]["plasma_feedback"] = True
         self.settings["pic"] = copy.deepcopy(PIC)
 
-    def test_legacy_config_defaults_to_reference_mode(self):
-        self.settings.pop("field_updates")
-        config = self.load()
-        self.assertFalse(config.field_updates["plasma_feedback"])
-        self.assertIsNone(config.pic)
+    def test_pic_block_is_required(self):
+        self.settings.pop("pic")
+        with self.assertRaisesRegex(ValueError, "missing.*pic"):
+            self.load()
 
     def test_pic_loads_seed_density_and_prescribed_drive_defaults(self):
         self.enable_pic()
         config = self.load()
-        self.assertTrue(config.field_updates["plasma_feedback"])
         self.assertEqual(config.pic.initial_density_per_m3, 1e15)
         self.assertEqual(config.pic.drive_mode, "prescribed")
         self.assertIsNone(config.pic.output_interval_s)
@@ -65,7 +62,7 @@ class PICConfigurationTests(unittest.TestCase):
                         self.load()
                 self.settings["pic"][key] = PIC[key]
 
-    def test_rejects_unsupported_drive_invalid_options_and_disabled_feedback(self):
+    def test_rejects_unsupported_drive_invalid_options_and_retired_keys(self):
         self.enable_pic()
         for key, value in (("drive_mode", "circuit"), ("output_interval_s", False),
                            ("time_step_ms", 1)):
@@ -74,7 +71,7 @@ class PICConfigurationTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     self.load()
                 self.settings["pic"].pop(key)
-        self.settings["field_updates"]["plasma_feedback"] = False
+        self.settings["electrons"] = {}
         with self.assertRaises(ValueError):
             self.load()
 

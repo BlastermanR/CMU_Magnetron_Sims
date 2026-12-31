@@ -25,12 +25,3 @@ def _random_direction(rng: np.random.Generator) -> np.ndarray:
             z,
         ]
     )
-
-
-def _velocity_from_energy(energy_ev: float, direction: np.ndarray) -> np.ndarray:
-    """Return an electron velocity for an energy and unit direction."""
-    energy_ev = max(0.0, energy_ev)
-    speed = np.sqrt(2.0 * energy_ev * ELEMENTARY_CHARGE / ELECTRON_MASS)
-    return speed * direction
-
-
