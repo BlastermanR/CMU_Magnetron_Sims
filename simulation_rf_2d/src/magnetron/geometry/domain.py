@@ -1,3 +1,5 @@
+"""Gas-cell lookup and boundary crossings for the configured mesh."""
+
 from dataclasses import dataclass
 from math import isfinite
 

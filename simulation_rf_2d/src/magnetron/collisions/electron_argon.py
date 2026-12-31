@@ -15,6 +15,8 @@ OUT_OF_RANGE_POLICY = "zero outside each table; record active channels outside c
 
 @dataclass(frozen=True)
 class RateSample:
+    """Per-channel collision rates and cross-section coverage flags."""
+
     rates_per_s: np.ndarray
     outside_coverage: tuple[str, ...]
     out_of_range_policy: str = OUT_OF_RANGE_POLICY
@@ -26,12 +28,16 @@ class RateSample:
 
 @dataclass(frozen=True)
 class OpticalDepthStep:
+    """Unconsumed optical depth and event position as an interval fraction."""
+
     remaining_depth: float
     event_fraction: float | None
 
 
 @dataclass(frozen=True)
 class CollisionProduct:
+    """Weighted particle born at the collision in SI units."""
+
     species: str
     position_m: np.ndarray
     velocity_m_per_s: np.ndarray
@@ -42,6 +48,8 @@ class CollisionProduct:
 
 @dataclass(frozen=True)
 class ElectronCollision:
+    """Electron collision outcome and per-particle energy ledger in eV."""
+
     time_s: float
     position_m: np.ndarray
     parent_id: int
@@ -75,12 +83,12 @@ def electron_argon_rates(data, gas_density_per_m3, velocity_m_per_s):
     momentum-transfer cross section as an isotropic total cross section.
     """
     velocity = np.asarray(velocity_m_per_s, dtype=float)
-    
+
     if velocity.shape != (3,) or not np.isfinite(velocity).all():
         raise ValueError("velocity must contain three finite components")
     if not np.isfinite(gas_density_per_m3) or gas_density_per_m3 < 0:
         raise ValueError("gas density must be finite and nonnegative")
-    
+
     speed = float(np.linalg.norm(velocity))
     energy = _energy_ev(velocity)
 

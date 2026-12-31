@@ -19,6 +19,8 @@ from ..particles.population import ParticlePopulation, SPECIES
 
 @dataclass
 class StepResult:
+    """Trial population and events awaiting acceptance by the runner."""
+
     population: ParticlePopulation
     impacts: list[SurfaceImpact] = field(default_factory=list)
     fast_neutrals: list[dict] = field(default_factory=list)
@@ -28,18 +30,22 @@ class StepResult:
 
 @dataclass(frozen=True)
 class CollisionModels:
+    """Neutral-gas conditions and enabled electron and ion collision tables."""
+
     density_per_m3: float
     temperature_k: float
     electron: object = None
     ion: object = None
 
     def rate(self, species, velocity, coverage):
+        """Return the collision rate in s⁻¹ and count table coverage flags."""
         if species == "electron" and self.electron is not None:
             sample = electron_argon_rates(self.electron, self.density_per_m3, velocity)
         elif species == "argon_ion" and self.ion is not None:
             sample = ion_argon_rates(self.ion, self.density_per_m3, self.temperature_k, velocity)
         else:
             return 0.0
+
         coverage.update(f"{species}:{name}" for name in sample.outside_coverage)
         return sample.total_per_s
 
@@ -60,6 +66,7 @@ def advance_particles(
             return
         if len(working) + len(products) - len(removed) > max_particles:
             raise RuntimeError("particle capacity exceeded")
+
         working.add(
             species,
             [p.position_m for p in products],
@@ -81,9 +88,11 @@ def advance_particles(
         position = working.positions_m[index].copy()
         velocity = working.velocities_m_per_s[index].copy()
         depth = working.collision_depths[index]
+
         while time < stop_s:
             duration = stop_s - time
             rate_start = models.rate(species, velocity, result.outside_coverage)
+
             while True:
                 midpoint = position + 0.5 * duration * velocity[:2]
                 crossing = gas_mesh.first_crossing(position, midpoint)
@@ -101,7 +110,9 @@ def advance_particles(
                     if crossing is not None:
                         flight *= 0.5 * (1.0 + crossing.fraction)
                         endpoint = np.asarray(crossing.position_m)
+
                 rate_end = models.rate(species, end_velocity, result.outside_coverage)
+                # Approximate the rate across this candidate flight as linear.
                 optical = advance_optical_depth(depth, flight, rate_start, rate_end)
                 gas_event = optical.event_fraction is not None and (
                     crossing is None or optical.event_fraction < 1.0
@@ -122,6 +133,7 @@ def advance_particles(
                             raise RuntimeError(f"cannot resolve collision cutoff for particle {particle_id}")
                         continue
                 break
+
             if not gas_event and crossing is None:
                 if time + flight <= time:
                     raise RuntimeError(f"particle {particle_id} cannot advance time")
@@ -160,6 +172,7 @@ def advance_particles(
                 continue
 
             time += flight
+            # A wall wins a tie with a collision at the same interval endpoint.
             impact = resolve_surface_crossing(
                 crossing, time_s=time, particle_id=particle_id, parent_id=parent_id,
                 species=species, weight=weight, velocity_m_per_s=end_velocity,
@@ -177,6 +190,7 @@ def advance_particles(
                 removed.append(index)
                 add_births(impact.outgoing, ["electron"] * len(impact.outgoing))
                 break
+
         working.positions_m[index] = position
         working.velocities_m_per_s[index] = velocity
         working.collision_depths[index] = depth
@@ -186,4 +200,5 @@ def advance_particles(
         keep = np.ones(len(working), dtype=bool)
         keep[removed] = False
         working.retain(keep)
+
     return result

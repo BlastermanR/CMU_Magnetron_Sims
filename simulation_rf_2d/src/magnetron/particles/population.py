@@ -17,6 +17,8 @@ NO_PARENT = -1
 
 @dataclass(frozen=True)
 class SeedReport:
+    """Requested and realized physical density after macro-particle rounding."""
+
     requested_density_per_m3: float
     realized_density_per_m3: float
     pairs: int
@@ -48,10 +50,12 @@ class ParticlePopulation:
 
     @property
     def charges_c(self):
+        """Return the charge of each represented particle in coulombs."""
         return np.array([SPECIES[name][0] for name in self.species])
 
     @property
     def masses_kg(self):
+        """Return the mass of each represented particle in kilograms."""
         return np.array([SPECIES[name][1] for name in self.species])
 
     def add(self, species, positions_m, velocities_m_per_s, weights,
@@ -60,12 +64,14 @@ class ParticlePopulation:
         positions = np.asarray(positions_m, dtype=float)
         velocities = np.asarray(velocities_m_per_s, dtype=float)
         names = np.asarray(species)
+
         if names.ndim != 1:
             raise ValueError("species must be a one-dimensional array")
         count = len(names)
         weights = np.asarray(weights, dtype=float)
         times = np.asarray(birth_times_s, dtype=float)
         parents = np.asarray(parent_ids)
+
         if positions.shape != (count, 2) or velocities.shape != (count, 3):
             raise ValueError("positions and velocities must have shapes (N, 2) and (N, 3)")
         if weights.shape != (count,) or times.shape != (count,) or parents.shape != (count,):
@@ -96,6 +102,7 @@ class ParticlePopulation:
         }
         for name, values in updated.items():
             setattr(self, name, values)
+
         self.next_id += count
         return new_ids
 
@@ -104,6 +111,7 @@ class ParticlePopulation:
         mask = np.asarray(mask)
         if mask.dtype != np.bool_ or mask.shape != (len(self),):
             raise ValueError("mask must contain one boolean per particle")
+
         names = ("ids", "parent_ids", "species", "positions_m", "velocities_m_per_s",
                  "weights", "birth_times_s", "collision_depths")
         updated = {name: getattr(self, name)[mask] for name in names}
@@ -121,28 +129,34 @@ def seed_neutral_population(gas_mesh, settings, launch_rng, collision_rng, *, ma
     volumes = np.array([gas_mesh.cell_volumes_m3[int(cell)] for cell in gas_mesh.gas_cells])
     volume = float(volumes.sum())
     expected_pairs = settings.initial_density_per_m3 * volume / settings.macro_particle_weight
+
     if not np.isfinite(expected_pairs) or expected_pairs > np.iinfo(np.int64).max // 2:
         raise ValueError("requested particle count is too large")
+
     pairs = int(np.floor(expected_pairs + 0.5))
     if max_pairs is not None and pairs > max_pairs:
         raise ValueError(f"seed needs {pairs} pairs, exceeding the limit of {max_pairs}")
     if pairs == 0:
         raise ValueError("seed parameters produce zero particle pairs")
+
     selected = launch_rng.choice(len(volumes), size=pairs, p=volumes / volume)
     mesh = gas_mesh.domain
     cell_dofs = mesh.geometry.dofmaps[0]
     points = mesh.geometry.x[:, :2]
     triangles = np.array([points[cell_dofs[int(gas_mesh.gas_cells[i])]] for i in selected])
+
     random = launch_rng.random((pairs, 2))
     root = np.sqrt(random[:, 0])
     barycentric = np.column_stack((1 - root, root * (1 - random[:, 1]), root * random[:, 1]))
     positions = np.einsum("ni,nij->nj", barycentric, triangles)
+
     electron_std = np.sqrt(settings.electron_temperature_ev * ELEMENTARY_CHARGE / SPECIES["electron"][1])
     ion_std = np.sqrt(settings.ion_temperature_ev * ELEMENTARY_CHARGE / SPECIES["argon_ion"][1])
     velocities = np.concatenate((
         launch_rng.normal(0, electron_std, (pairs, 3)),
         launch_rng.normal(0, ion_std, (pairs, 3)),
     ))
+
     population = ParticlePopulation()
     population.add(
         np.array(["electron"] * pairs + ["argon_ion"] * pairs),
@@ -151,6 +165,7 @@ def seed_neutral_population(gas_mesh, settings, launch_rng, collision_rng, *, ma
         np.zeros(2 * pairs), np.full(2 * pairs, NO_PARENT, dtype=np.int64),
         collision_rng,
     )
+
     report = SeedReport(
         settings.initial_density_per_m3,
         pairs * settings.macro_particle_weight / volume,
@@ -158,4 +173,5 @@ def seed_neutral_population(gas_mesh, settings, launch_rng, collision_rng, *, ma
         pairs - expected_pairs,
         volume,
     )
+
     return population, report

@@ -71,6 +71,8 @@ def load_ion_argon_data(path):
 
 @dataclass(frozen=True)
 class IonRateSample:
+    """Ion collision rates and cross-section coverage flags."""
+
     rates_per_s: np.ndarray
     outside_coverage: tuple[str, ...]
     coverage_policy: str = COVERAGE_POLICY
@@ -82,6 +84,8 @@ class IonRateSample:
 
 @dataclass(frozen=True)
 class IonCollision:
+    """Ion and neutral post-collision velocities and kinetic energy changes."""
+
     time_s: float
     position_m: np.ndarray
     parent_id: int
@@ -98,6 +102,7 @@ class IonCollision:
 
 
 def _velocity(value, name):
+    """Validate a three-component velocity in metres per second."""
     value = np.asarray(value, dtype=float)
     if value.shape != (3,) or not np.isfinite(value).all():
         raise ValueError(f"{name} must contain three finite components")
@@ -105,6 +110,7 @@ def _velocity(value, name):
 
 
 def _cross_sections(data, relative_speed):
+    """Evaluate both tables at the relative center-of-mass energy in eV."""
     energy = 0.5 * REDUCED_MASS_KG * relative_speed**2 / ELEMENTARY_CHARGE
     channels = (("elastic_isotropic", data.elastic_isotropic),
                 ("charge_exchange", data.charge_exchange))

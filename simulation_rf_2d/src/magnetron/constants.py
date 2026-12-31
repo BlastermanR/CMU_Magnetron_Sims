@@ -1,3 +1,5 @@
+"""Physical constants in SI units used throughout the simulation."""
+
 from math import pi
 
 ELEMENTARY_CHARGE = 1.602176634e-19

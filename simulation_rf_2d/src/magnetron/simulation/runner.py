@@ -38,6 +38,7 @@ MAX_EVENTS_PER_STEP = 100_000
 
 
 def _atomic_json(path, payload):
+    """Replace a JSON file atomically using a temporary file in its directory."""
     with NamedTemporaryFile(
         mode="w", encoding="utf-8", dir=path.parent, delete=False,
     ) as temporary:
@@ -52,6 +53,7 @@ def _atomic_json(path, payload):
 
 
 def _version_hash():
+    """Hash package sources to detect incompatible checkpoint restarts."""
     package = Path(__file__).resolve().parents[1]
     digest = sha256()
     for path in sorted(package.rglob("*.py")):
@@ -61,6 +63,7 @@ def _version_hash():
 
 
 def _population_from_checkpoint(arrays, next_id):
+    """Restore particle arrays with their expected shapes and dtypes."""
     population = ParticlePopulation()
     for name in PARTICLE_ARRAYS:
         template = getattr(population, name)
@@ -99,8 +102,10 @@ def run_particles(
     if resume != checkpoint.is_file():
         raise ValueError("resume requires an existing checkpoint; a fresh run needs a new directory")
     mesh_path = directory / "magnetron.msh"
+
     if not resume:
         MagnetronMesh(MagnetronGeometry(config.geometry), config.mesh).generate(mesh_path)
+
     mesh_data = gmsh.read_from_msh(str(mesh_path), MPI.COMM_WORLD, gdim=2)
     gas_mesh = GasMesh(
         mesh_data.mesh, mesh_data.cell_tags, mesh_data.physical_groups,
@@ -113,12 +118,14 @@ def run_particles(
     electrons = None if collisionless else make_argon_collision_data()
     ions = None if ion_data_path is None else load_ion_argon_data(ion_data_path)
     models = CollisionModels(argon.number_density(), argon.temperature_k, electrons, ions)
+
     materials = dict(materials or {})
     unknown_surfaces = set(materials) - {
         b.surface_id for b in gas_mesh.boundaries if b.particle_boundary != "exit"
     }
     if unknown_surfaces:
         raise ValueError(f"material assignments do not match mesh surfaces: {sorted(unknown_surfaces)}")
+
     manifest = {
         "version": CHECKPOINT_VERSION,
         "code_sha256": _version_hash(),
@@ -134,6 +141,7 @@ def run_particles(
     fingerprint = sha256(json.dumps(manifest, sort_keys=True).encode()).hexdigest()
     launch_rng = np.random.default_rng(config.simulation["launch_seed"])
     rng = np.random.default_rng(config.simulation["collision_seed"])
+
     if resume:
         state = json.loads(checkpoint.read_text(encoding="utf-8"))
         if state["fingerprint"] != fingerprint:
@@ -182,13 +190,17 @@ def run_particles(
 
     dt = config.pic.time_step_s
     duration = config.simulation["duration_s"]
+    # Record on step boundaries without changing the integration timestep.
     stride = max(1, int(np.ceil((config.pic.output_interval_s or dt) / dt)))
     remaining_steps = steps
     save()
+
     while state["time_s"] < duration and (remaining_steps is None or remaining_steps > 0):
         time = state["time_s"]
         index = state["steps"]
         stop = min(duration, (index + 1) * dt)
+
+        # A failed trial must replay from the last accepted particle and RNG state.
         saved_rng = rng.bit_generator.state
         try:
             if stop <= time:
@@ -239,6 +251,7 @@ def run_particles(
         if state["steps"] % checkpoint_every_steps == 0:
             save()
     save()
+
     final = solve_field()
     live_charge = float(np.dot(population.charges_c, population.weights))
     charge_balance = live_charge + state["exit_charge_c"] + sum(state["wall_charge_c"].values())
@@ -257,6 +270,7 @@ def run_particles(
 
 
 def main(argv=None):
+    """Load the configuration and run or resume the command-line simulation."""
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("--config-dir", type=Path)
     parser.add_argument("--results", type=Path, required=True)

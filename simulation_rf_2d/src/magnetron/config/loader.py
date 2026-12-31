@@ -11,6 +11,8 @@ from .parameters import GeometryParameters, MagneticParameters, MeshSettings, El
 
 @dataclass(frozen=True)
 class Configuration:
+    """Validated hardware and operating parameters for a PIC run."""
+
     geometry: GeometryParameters
     magnetic: MagneticParameters
     mesh: MeshSettings
@@ -21,6 +23,7 @@ class Configuration:
 
 
 def _mapping(value, keys, location):
+    """Reject missing and unexpected configuration keys at a given location."""
     if not isinstance(value, dict):
         raise ValueError(f"{location} must be a mapping")
     missing, unknown = set(keys) - value.keys(), value.keys() - set(keys)
@@ -30,6 +33,7 @@ def _mapping(value, keys, location):
 
 
 def _number(value, name, *, positive=False, nonnegative=False, integer=False):
+    """Validate a finite numeric configuration value and its allowed range."""
     if isinstance(value, bool) or not isinstance(value, (int, float)) or not isfinite(value):
         raise ValueError(f"{name} must be a finite number")
     if integer and not isinstance(value, int):

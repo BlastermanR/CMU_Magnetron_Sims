@@ -1,3 +1,5 @@
+"""Solve the static magnetron magnetic field on the configured 2D mesh."""
+
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
@@ -21,6 +23,8 @@ from ..constants import VACUUM_PERMEABILITY
 
 @dataclass
 class SimulationResult:
+    """Magnetic field functions, mesh, and exported result paths."""
+
     directory: Path
     fields_file: Path
     metadata_file: Path
@@ -32,6 +36,8 @@ class SimulationResult:
 
 
 class MagnetostaticSimulation:
+    """Solve for out-of-plane vector potential and its magnetic field."""
+
     GROUPS = (
         "Air",
         "Target",
@@ -55,6 +61,7 @@ class MagnetostaticSimulation:
         self.comm = comm
 
     def solve(self, results_dir, *, mesh_data=None):
+        """Solve and export the field, optionally using an already imported mesh."""
         results_dir = Path(results_dir)
         results_dir.mkdir(parents=True, exist_ok=True)
 
@@ -128,6 +135,7 @@ class MagnetostaticSimulation:
         )
 
     def _physical_group_tags(self, physical_groups):
+        """Resolve the material tags needed by the magnetic solve."""
         missing = [name for name in self.GROUPS if name not in physical_groups]
 
         if missing:
@@ -136,6 +144,7 @@ class MagnetostaticSimulation:
         return {name: physical_groups[name].tag for name in self.GROUPS}
 
     def _solve_fields(self, domain, cell_tags, tags):
+        """Compute vector potential and project its derivatives to field functions."""
         V = fem.functionspace(domain, ("Lagrange", 1))
 
         permeability = self._permeability(domain, cell_tags, tags)
@@ -202,6 +211,7 @@ class MagnetostaticSimulation:
         return potential, bx, by, b_magnitude
 
     def _permeability(self, domain, cell_tags, tags):
+        """Assign absolute permeability in H/m to each tagged material cell."""
         V0 = fem.functionspace(domain, ("DG", 0))
         permeability = fem.Function(V0)
         permeability.name = "Permeability"
@@ -228,6 +238,7 @@ class MagnetostaticSimulation:
 
     @staticmethod
     def _project(expression, function_space, prefix: str):
+        """Project a UFL expression into the supplied finite-element space."""
         trial = ufl.TrialFunction(function_space)
         test = ufl.TestFunction(function_space)
 

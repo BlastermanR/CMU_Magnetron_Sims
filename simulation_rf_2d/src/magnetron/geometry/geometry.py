@@ -1,3 +1,5 @@
+"""Build the configured two-dimensional magnetron cross-section with Gmsh."""
+
 from __future__ import annotations
 
 import gmsh

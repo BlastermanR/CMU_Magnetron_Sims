@@ -33,6 +33,7 @@ class PICElectrostaticSolver:
     def __init__(self, gas_mesh, electrode_dofs, relative_permittivity=1.0):
         self.gas_mesh = gas_mesh
         self.domain = gas_mesh.domain
+
         # The SciPy matrix factorization below uses local DOF indices and does
         # not assemble or solve a distributed system.
         if self.domain.comm.size != 1:
@@ -64,8 +65,10 @@ class PICElectrostaticSolver:
                 raise ValueError("electrode DOF sets must not overlap")
             used.update(indices.tolist())
             self.electrode_dofs[name] = indices
+
         if not used:
             raise ValueError("at least one Dirichlet electrode is required")
+
         # Partition electrode voltages from the unknown interior potentials.
         self._fixed = np.array(sorted(used), dtype=np.int32)
         self._free = np.setdiff1d(np.arange(size), self._fixed)
@@ -73,7 +76,7 @@ class PICElectrostaticSolver:
         trial = ufl.TrialFunction(self.space)
         test = ufl.TestFunction(self.space)
         epsilon = VACUUM_PERMITTIVITY * relative_permittivity
-        
+
         # Depth converts the 2D weak-form integral to the physical 3D volume.
         form = fem.form(
             gas_mesh.depth_m
@@ -83,12 +86,14 @@ class PICElectrostaticSolver:
         )
         matrix = fem_petsc.assemble_matrix(form)
         matrix.assemble()
+
         # Copy the unconstrained matrix before releasing its PETSc storage.
         indptr, indices, values = matrix.getValuesCSR()
         self._matrix = csr_matrix(
             (values.copy(), indices.copy(), indptr.copy()), shape=matrix.size
         )
         matrix.destroy()
+
         # Factor the free-node block once and reuse it for each solve.
         self._factor = (
             splu(self._matrix[self._free][:, self._free].tocsc())
@@ -109,6 +114,7 @@ class PICElectrostaticSolver:
                 raise ValueError(f"missing electrode physical group {name}")
             cells = cell_tags.find(physical_groups[name].tag)
             electrodes[name] = fem.locate_dofs_topological(space, 2, cells)
+
         return cls(gas_mesh, electrodes, relative_permittivity)
 
     def _particle_shape(self, position):
@@ -116,8 +122,10 @@ class PICElectrostaticSolver:
         cell = self.gas_mesh.locate_gas_cell(*position)
         if cell is None:
             raise ValueError(f"particle position {position} is outside the gas")
+
         geometry_dofs = self.domain.geometry.dofmaps[0][cell]
         vertices = self.domain.geometry.x[geometry_dofs, :2]
+
         # Map the physical triangle to local barycentric coordinates.
         transform = np.column_stack(
             (vertices[1] - vertices[0], vertices[2] - vertices[0])
@@ -132,6 +140,7 @@ class PICElectrostaticSolver:
         positions = np.asarray(positions_m, dtype=float)
         charges = np.asarray(charges_c, dtype=float)
         weights = np.asarray(weights, dtype=float)
+
         if positions.ndim != 2 or positions.shape[1] != 2:
             raise ValueError("positions_m must have shape (N, 2)")
         if charges.shape != (len(positions),) or weights.shape != charges.shape:
@@ -140,11 +149,13 @@ class PICElectrostaticSolver:
             raise ValueError("particle inputs must be finite")
         if np.any(weights <= 0):
             raise ValueError("particle weights must be positive")
+
         load = np.zeros(self._matrix.shape[0])
         for position, charge, weight in zip(positions, charges, weights):
             dofs, shape, _ = self._particle_shape(position)
             # Distribute the represented charge using the P1 shape weights.
             np.add.at(load, dofs, charge * weight * shape)
+
         return load
 
     def solve(self, deposited_charge_c, electrode_voltages_v):
@@ -163,18 +174,21 @@ class PICElectrostaticSolver:
         potential.name = "Potential"
         for name, indices in self.electrode_dofs.items():
             potential.x.array[indices] = electrode_voltages_v[name]
+
         if self._factor is not None:
             # Move the known electrode-voltage contribution to the right-hand side.
             rhs = load[self._free] - self._coupling @ potential.x.array[self._fixed]
             potential.x.array[self._free] = self._factor.solve(rhs)
         potential.x.scatter_forward()
         values = potential.x.array
+
         # The constrained residual is the charge supplied by each conductor.
         reaction = self._matrix @ values - load
         electrode_charge = {
             name: float(reaction[indices].sum())
             for name, indices in self.electrode_dofs.items()
         }
+
         # The full stiffness matrix gives the integrated electrostatic field energy.
         energy = float(0.5 * values @ (self._matrix @ values))
         return PICFieldResult(potential, energy, electrode_charge)
@@ -186,8 +200,10 @@ class PICElectrostaticSolver:
         position = np.asarray(position_m, dtype=float)
         if position.shape != (2,) or not np.isfinite(position).all():
             raise ValueError("position_m must be a finite two-dimensional point")
+
         dofs, _, transform = self._particle_shape(position)
         values = result.potential.x.array[dofs]
+
         # Convert the local linear potential gradient back to physical coordinates.
         gradient = np.linalg.solve(transform.T, values[1:] - values[0])
         return np.array([-gradient[0], -gradient[1], 0.0])

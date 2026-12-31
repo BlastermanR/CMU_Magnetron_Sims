@@ -6,15 +6,18 @@ import numpy as np
 
 
 def _rotate(vx, vy, vz, fields, dt, charge_to_mass):
+    """Apply the Boris electric kicks and magnetic rotation over dt seconds."""
     ex, ey, ez, bx, by, bz = fields
     # Boris update applies two electric kicks around a magnetic rotation.
     half = 0.5 * charge_to_mass * dt
     ux, uy, uz = vx + half * ex, vy + half * ey, vz + half * ez
+
     tx, ty, tz = half * bx, half * by, half * bz
     px = ux + uy * tz - uz * ty
     py = uy + uz * tx - ux * tz
     pz = uz + ux * ty - uy * tx
     scale = 2.0 / (1.0 + tx * tx + ty * ty + tz * tz)
+
     return (
         ux + scale * (py * tz - pz * ty) + half * ex,
         uy + scale * (pz * tx - px * tz) + half * ey,
@@ -35,6 +38,7 @@ def advance_boris(position_m, velocity_m_per_s, charge_to_mass, start_s,
     """
     position = np.asarray(position_m, dtype=float)
     velocity = np.asarray(velocity_m_per_s, dtype=float)
+
     if position.shape != (2,) or velocity.shape != (3,):
         raise ValueError("position and velocity must have shapes (2,) and (3,)")
     if not (np.isfinite(position).all() and np.isfinite(velocity).all()
@@ -51,6 +55,7 @@ def advance_boris(position_m, velocity_m_per_s, charge_to_mass, start_s,
                         dtype=float)
     if fields.shape != (6,) or not np.isfinite(fields).all():
         raise ValueError("field_at must return six finite field components")
+
     updated_velocity = np.asarray(
         _rotate(*velocity, fields, duration_s, charge_to_mass), dtype=float
     )
