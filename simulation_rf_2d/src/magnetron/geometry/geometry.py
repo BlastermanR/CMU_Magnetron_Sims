@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import gmsh
 
-from ..confiparameters.parameters import GeometryParameters
+from ..config.parameters import GeometryParameters
 
 
 # Fixed extent of the 2D computational air region, in metres.
@@ -12,6 +12,7 @@ AIR_DOMAIN_HEIGHT_M = 0.06
 # Gmsh uses dimension 2 for plane surfaces and z=0 for this 2D section.
 SURFACE_DIMENSION = 2
 SECTION_Z_M = 0.0
+TARGET_BOTTOM_Y_M = 0.0
 
 
 class MagnetronGeometry:
@@ -20,15 +21,16 @@ class MagnetronGeometry:
     The target is centred on x=0 and its lower face lies at y=0. Positive y
     points away from the magnets. All geometry parameters are in metres.
     """
+
     def __init__(self, parameters: GeometryParameters):
         self.parameters = parameters
 
     def create(self):
-        """Fragment solids and air into conforming regions for mesh tagginparameters.
+        """Fragment solids and air into conforming regions for mesh tagging.
 
         Return Gmsh (dimension, entity tag) pairs grouped by material. Air
         consists of the remaining surfaces after the solid fragments are removed.
-        The caller must initialize Gmsh and create a model before callinparameters.
+        The caller must initialize Gmsh and create a model before calling.
         """
         geo = gmsh.model.occ
         entities = self._create_geometry(geo)
@@ -46,11 +48,16 @@ class MagnetronGeometry:
 
         solid_names = [name for name in names if name != "air"]
         solid_tags = {
-            tag for name in solid_names for dim, tag in groups[name] if dim == SURFACE_DIMENSION
+            tag
+            for name in solid_names
+            for dim, tag in groups[name]
+            if dim == SURFACE_DIMENSION
         }
 
         groups["air"] = [
-            (dim, tag) for dim, tag in geo.getEntities(SURFACE_DIMENSION) if tag not in solid_tags
+            (dim, tag)
+            for dim, tag in geo.getEntities(SURFACE_DIMENSION)
+            if tag not in solid_tags
         ]
 
         return groups
@@ -59,7 +66,17 @@ class MagnetronGeometry:
         """Add the air box, target, backing, magnets and anodes to OCC."""
         parameters = self.parameters
 
-        magnet_bottom_y_m = -parameters.magnet_to_target_distance_m - parameters.magnet_height_m
+        magnet_bottom_y_m = (
+            -parameters.magnet_to_target_distance_m - parameters.magnet_height_m
+        )
+        target_half_width_m = parameters.target_diameter_m / 2
+        anode_gap_m = parameters.anode_cathode_gap_m
+        anode_width_m = parameters.anode_width_m
+        anode_bottom_y_m = magnet_bottom_y_m - anode_gap_m
+        anode_inner_top_y_m = parameters.target_thickness_m + anode_gap_m
+        anode_outer_top_y_m = (
+            parameters.target_thickness_m + anode_width_m + anode_gap_m
+        )
 
         return {
             "air": geo.addRectangle(
@@ -70,14 +87,14 @@ class MagnetronGeometry:
                 AIR_DOMAIN_HEIGHT_M,
             ),
             "target": geo.addRectangle(
-                -parameters.target_diameter_m / 2,
+                -target_half_width_m,
+                TARGET_BOTTOM_Y_M,
                 SECTION_Z_M,
-                0,
                 parameters.target_diameter_m,
                 parameters.target_thickness_m,
             ),
             "backing_plate": geo.addRectangle(
-                -parameters.target_diameter_m / 2,
+                -target_half_width_m,
                 -parameters.magnet_to_target_distance_m,
                 SECTION_Z_M,
                 parameters.target_diameter_m,
@@ -108,28 +125,28 @@ class MagnetronGeometry:
                 geo,
                 [
                     (
-                        -parameters.target_diameter_m / 2 - parameters.anode_cathode_gap_m,
-                        magnet_bottom_y_m - parameters.anode_cathode_gap_m,
+                        -target_half_width_m - anode_gap_m,
+                        anode_bottom_y_m,
                     ),
                     (
-                        -parameters.target_diameter_m / 2 - parameters.anode_cathode_gap_m - parameters.anode_width_m,
-                        magnet_bottom_y_m - parameters.anode_cathode_gap_m,
+                        -target_half_width_m - anode_gap_m - anode_width_m,
+                        anode_bottom_y_m,
                     ),
                     (
-                        -parameters.target_diameter_m / 2 - parameters.anode_cathode_gap_m - parameters.anode_width_m,
-                        parameters.target_thickness_m + parameters.anode_width_m + parameters.anode_cathode_gap_m,
+                        -target_half_width_m - anode_gap_m - anode_width_m,
+                        anode_outer_top_y_m,
                     ),
                     (
-                        -parameters.target_diameter_m / 2 + parameters.anode_width_m,
-                        parameters.target_thickness_m + parameters.anode_width_m + parameters.anode_cathode_gap_m,
+                        -target_half_width_m + anode_width_m,
+                        anode_outer_top_y_m,
                     ),
                     (
-                        -parameters.target_diameter_m / 2 + parameters.anode_width_m,
-                        parameters.target_thickness_m + parameters.anode_cathode_gap_m,
+                        -target_half_width_m + anode_width_m,
+                        anode_inner_top_y_m,
                     ),
                     (
-                        -parameters.target_diameter_m / 2 - parameters.anode_cathode_gap_m,
-                        parameters.target_thickness_m + parameters.anode_cathode_gap_m,
+                        -target_half_width_m - anode_gap_m,
+                        anode_inner_top_y_m,
                     ),
                 ],
             ),
@@ -137,28 +154,28 @@ class MagnetronGeometry:
                 geo,
                 [
                     (
-                        parameters.target_diameter_m / 2 + parameters.anode_cathode_gap_m,
-                        magnet_bottom_y_m - parameters.anode_cathode_gap_m,
+                        target_half_width_m + anode_gap_m,
+                        anode_bottom_y_m,
                     ),
                     (
-                        parameters.target_diameter_m / 2 + parameters.anode_cathode_gap_m + parameters.anode_width_m,
-                        magnet_bottom_y_m - parameters.anode_cathode_gap_m,
+                        target_half_width_m + anode_gap_m + anode_width_m,
+                        anode_bottom_y_m,
                     ),
                     (
-                        parameters.target_diameter_m / 2 + parameters.anode_cathode_gap_m + parameters.anode_width_m,
-                        parameters.target_thickness_m + parameters.anode_width_m + parameters.anode_cathode_gap_m,
+                        target_half_width_m + anode_gap_m + anode_width_m,
+                        anode_outer_top_y_m,
                     ),
                     (
-                        parameters.target_diameter_m / 2 - parameters.anode_width_m,
-                        parameters.target_thickness_m + parameters.anode_width_m + parameters.anode_cathode_gap_m,
+                        target_half_width_m - anode_width_m,
+                        anode_outer_top_y_m,
                     ),
                     (
-                        parameters.target_diameter_m / 2 - parameters.anode_width_m,
-                        parameters.target_thickness_m + parameters.anode_cathode_gap_m,
+                        target_half_width_m - anode_width_m,
+                        anode_inner_top_y_m,
                     ),
                     (
-                        parameters.target_diameter_m / 2 + parameters.anode_cathode_gap_m,
-                        parameters.target_thickness_m + parameters.anode_cathode_gap_m,
+                        target_half_width_m + anode_gap_m,
+                        anode_inner_top_y_m,
                     ),
                 ],
             ),

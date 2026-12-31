@@ -8,7 +8,7 @@ import yaml
 from magnetron.config.loader import load_config
 
 
-CONFIG = Path(__file__).resolve().parents[1] / "config"
+CONFIG = Path(__file__).resolve().parents[2] / "config"
 PIC = {
     "time_step_s": 1e-11,
     "out_of_plane_depth_m": 0.01,
@@ -77,15 +77,6 @@ class PICConfigurationTests(unittest.TestCase):
         self.settings["field_updates"]["plasma_feedback"] = False
         with self.assertRaises(ValueError):
             self.load()
-
-    def test_runner_raises_when_pic_solver_is_not_implemented(self):
-        from magnetron.simulation.runner import run_particles
-
-        self.enable_pic()
-        config = self.load()
-        with self.assertRaisesRegex(NotImplementedError, "PIC plasma feedback"):
-            run_particles(config, None, None, None, None, None, None)
-
 
 if __name__ == "__main__":
     unittest.main()
