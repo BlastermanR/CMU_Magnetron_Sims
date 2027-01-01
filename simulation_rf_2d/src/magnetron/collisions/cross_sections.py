@@ -1,10 +1,13 @@
-from dataclasses import dataclass, field
+"""Tabulated electron and ion collision cross sections."""
+
+from dataclasses import dataclass
 
 import numpy as np
 
 
 @dataclass
 class CrossSectionTable:
+    """Tabulated cross section in square metres versus energy in eV."""
     energy_ev: np.ndarray
     sigma_m2: np.ndarray
 
@@ -14,6 +17,7 @@ class CrossSectionTable:
         self.validate()
 
     def validate(self) -> None:
+        """Require finite, nonnegative tables with strictly increasing energies."""
         if self.energy_ev.ndim != 1 or self.sigma_m2.ndim != 1:
             raise ValueError("Cross-section data must be one-dimensional.")
 
@@ -32,6 +36,7 @@ class CrossSectionTable:
             raise ValueError("Energy and cross sections must be nonnegative.")
 
     def get(self, energy_ev: float) -> float:
+        """Linearly interpolate within the table; return zero outside it."""
         return float(
             np.interp(
                 energy_ev,
@@ -45,6 +50,8 @@ class CrossSectionTable:
 
 @dataclass
 class ExcitationChannel:
+    """One excitation process and its threshold in eV."""
+
     name: str
     threshold_ev: float
     cross_section: CrossSectionTable
@@ -52,67 +59,24 @@ class ExcitationChannel:
 
 @dataclass
 class ArgonCollisionData:
+    """Electron–argon cross sections and excitation/ionization thresholds."""
+
     elastic: CrossSectionTable
     excitations: list[ExcitationChannel]
     ionization: CrossSectionTable
     ionization_threshold_ev: float
-    total_energy_ev: np.ndarray = field(init=False, repr=False)
-    total_sigma_m2: np.ndarray = field(init=False, repr=False)
 
     def __post_init__(self):
         if not self.excitations:
             raise ValueError("At least one argon excitation channel is required.")
+
         channels = [
             (self.elastic, 0.0),
-            *((c.cross_section, c.threshold_ev) for c in self.excitations),
+            *((channel.cross_section, channel.threshold_ev) for channel in self.excitations),
             (self.ionization, self.ionization_threshold_ev),
         ]
-        grid = []
         for table, threshold in channels:
             if not np.isfinite(threshold) or threshold < 0:
                 raise ValueError("Invalid collision threshold.")
-            lower = max(threshold, table.energy_ev[0])
-            upper = table.energy_ev[-1]
-            if lower > upper:
+            if max(threshold, table.energy_ev[0]) > table.energy_ev[-1]:
                 raise ValueError("Collision threshold exceeds the table range.")
-            grid.append(table.energy_ev)
-            if lower > 0:
-                grid.append([np.nextafter(lower, 0.0), lower])
-            grid.append([np.nextafter(upper, np.inf)])
-
-        self.total_energy_ev = np.unique(np.concatenate(grid))
-        self.total_sigma_m2 = np.zeros_like(self.total_energy_ev)
-        for table, threshold in channels:
-            sigma = np.interp(
-                self.total_energy_ev, table.energy_ev, table.sigma_m2, left=0.0, right=0.0
-            )
-            sigma[self.total_energy_ev < threshold] = 0.0
-            self.total_sigma_m2 += sigma
-
-    def cross_sections(self, energy_ev: float) -> np.ndarray:
-        excitation_values = [
-            channel.cross_section.get(energy_ev)
-            if energy_ev >= channel.threshold_ev
-            else 0.0
-            for channel in self.excitations
-        ]
-        ionization = (
-            self.ionization.get(energy_ev)
-            if energy_ev >= self.ionization_threshold_ev
-            else 0.0
-        )
-        return np.asarray(
-            [self.elastic.get(energy_ev), *excitation_values, ionization],
-            dtype=float,
-        )
-
-    def total_cross_section(self, energy_ev: float) -> float:
-        return float(
-            np.interp(
-                energy_ev,
-                self.total_energy_ev,
-                self.total_sigma_m2,
-                left=0.0,
-                right=0.0,
-            )
-        )

@@ -1,13 +1,3 @@
-from .electrons import (
-    ElectronCascadeResult,
-    ElectronPopulation,
-    ElectronTrajectory,
-    TrajectoryResult,
-)
+"""Weighted charged-particle populations and initialization."""
 
-__all__ = [
-    "ElectronCascadeResult",
-    "ElectronPopulation",
-    "ElectronTrajectory",
-    "TrajectoryResult",
-]
+from .population import ParticlePopulation, SeedReport, seed_neutral_population

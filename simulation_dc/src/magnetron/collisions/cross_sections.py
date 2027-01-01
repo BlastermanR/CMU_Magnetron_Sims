@@ -5,6 +5,7 @@ import numpy as np
 
 @dataclass
 class CrossSectionTable:
+    """Tabulated cross section in square metres versus energy in eV."""
     energy_ev: np.ndarray
     sigma_m2: np.ndarray
 
@@ -32,6 +33,7 @@ class CrossSectionTable:
             raise ValueError("Energy and cross sections must be nonnegative.")
 
     def get(self, energy_ev: float) -> float:
+        """Linearly interpolate within the table; return zero outside it."""
         return float(
             np.interp(
                 energy_ev,
@@ -62,11 +64,14 @@ class ArgonCollisionData:
     def __post_init__(self):
         if not self.excitations:
             raise ValueError("At least one argon excitation channel is required.")
+
         channels = [
             (self.elastic, 0.0),
             *((c.cross_section, c.threshold_ev) for c in self.excitations),
             (self.ionization, self.ionization_threshold_ev),
         ]
+        # Include points adjacent to thresholds and table ends to represent
+        # the zero-to-tabulated transitions in the combined interpolation grid.
         grid = []
         for table, threshold in channels:
             if not np.isfinite(threshold) or threshold < 0:

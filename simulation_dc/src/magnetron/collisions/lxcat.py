@@ -5,6 +5,7 @@ from .cross_sections import ArgonCollisionData, CrossSectionTable, ExcitationCha
 
 
 def make_argon_collision_data(path: str | Path | None = None) -> ArgonCollisionData:
+    """Read supported argon process tables from LXCat text data."""
     source = (
         files("magnetron").joinpath("data", "argon_biagi_v7.1.txt")
         if path is None

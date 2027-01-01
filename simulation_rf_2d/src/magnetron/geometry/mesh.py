@@ -1,32 +1,53 @@
+"""Generate and inspect the tagged 2D magnetron mesh."""
+
 from pathlib import Path
 
 import gmsh
 
-from .geometry import MagnetronGeometry
 from ..config.parameters import MeshSettings
+from .geometry import MagnetronGeometry, SURFACE_DIMENSION
+
+
+# These physical group tags are part of the mesh file format consumed by the
+# field solvers. Keep them stable when changing the geometry or meshing code.
+AIR_REGION_TAG = 1
+TARGET_REGION_TAG = 2
+INNER_MAGNET_REGION_TAG = 10
+OUTER_MAGNET_LEFT_REGION_TAG = 11
+OUTER_MAGNET_RIGHT_REGION_TAG = 12
+BACKING_PLATE_REGION_TAG = 20
+ANODE_LEFT_REGION_TAG = 30
+ANODE_RIGHT_REGION_TAG = 31
+
+GMSH_MODEL_NAME = "magnetron"
 
 
 class MagnetronMesh:
+    """Create a triangular mesh with a physical group for each material region."""
+
+    # Keys match MagnetronGeometry.create(), while names are stored in Gmsh
+    # output and used to find regions in the imported DOLFINx mesh.
     PHYSICAL_GROUPS = {
-        "air": (1, "Air"),
-        "target": (2, "Target"),
-        "inner_magnet": (10, "InnerMagnet"),
-        "outer_magnet_left": (11, "OuterMagnetLeft"),
-        "outer_magnet_right": (12, "OuterMagnetRight"),
-        "backing_plate": (20, "BackingPlate"),
-        "anode_left": (30, "AnodeLeft"),
-        "anode_right": (31, "AnodeRight"),
+        "air": (AIR_REGION_TAG, "Air"),
+        "target": (TARGET_REGION_TAG, "Target"),
+        "inner_magnet": (INNER_MAGNET_REGION_TAG, "InnerMagnet"),
+        "outer_magnet_left": (OUTER_MAGNET_LEFT_REGION_TAG, "OuterMagnetLeft"),
+        "outer_magnet_right": (OUTER_MAGNET_RIGHT_REGION_TAG, "OuterMagnetRight"),
+        "backing_plate": (BACKING_PLATE_REGION_TAG, "BackingPlate"),
+        "anode_left": (ANODE_LEFT_REGION_TAG, "AnodeLeft"),
+        "anode_right": (ANODE_RIGHT_REGION_TAG, "AnodeRight"),
     }
 
-    def __init__(
-        self,
-        geometry: MagnetronGeometry,
-        settings: MeshSettings,
-    ):
+    def __init__(self, geometry: MagnetronGeometry, settings: MeshSettings):
         self.geometry = geometry
         self.settings = settings
 
     def generate(self, output_path):
+        """Write a 2D Gmsh mesh and return its path.
+
+        Mesh sizes in settings are in metres. Gmsh must be uninitialized when
+        called; this method owns its initialization and finalization.
+        """
         output_path = Path(output_path)
         output_path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -36,7 +57,6 @@ class MagnetronMesh:
             )
 
         gmsh.initialize()
-
         try:
             gmsh.option.setNumber(
                 "Mesh.CharacteristicLengthMin",
@@ -46,35 +66,38 @@ class MagnetronMesh:
                 "Mesh.CharacteristicLengthMax",
                 self.settings.max_size_m,
             )
-
-            gmsh.model.add("magnetron")
-
+            gmsh.model.add(GMSH_MODEL_NAME)
             groups = self.geometry.create()
-
             self._add_physical_groups(groups)
-
-            gmsh.model.mesh.generate(2)
+            gmsh.model.mesh.generate(SURFACE_DIMENSION)
             gmsh.write(str(output_path))
-
         finally:
             gmsh.finalize()
 
         return output_path
 
     def _add_physical_groups(self, groups) -> None:
-        for key, (tag, name) in self.PHYSICAL_GROUPS.items():
-            surface_tags = [tag for dimension, tag in groups[key] if dimension == 2]
-
+        """Tag each material's fragmented plane surfaces for mesh export."""
+        for region, (physical_tag, physical_name) in self.PHYSICAL_GROUPS.items():
+            surface_tags = [
+                entity_tag
+                for dimension, entity_tag in groups[region]
+                if dimension == SURFACE_DIMENSION
+            ]
             if not surface_tags:
-                raise ValueError(f"No surfaces found for physical group '{name}'.")
+                raise ValueError(f"No surfaces found for physical group '{physical_name}'.")
 
-            gmsh.model.addPhysicalGroup(2, surface_tags, tag)
-            gmsh.model.setPhysicalName(2, tag, name)
+            gmsh.model.addPhysicalGroup(SURFACE_DIMENSION, surface_tags, physical_tag)
+            gmsh.model.setPhysicalName(SURFACE_DIMENSION, physical_tag, physical_name)
 
 
 def mesh_view(mesh_path):
-    mesh_path = Path(mesh_path)
+    """Open an existing mesh in Gmsh's interactive viewer.
 
+    Gmsh must be uninitialized; this function owns its initialization and
+    finalization.
+    """
+    mesh_path = Path(mesh_path)
     if not mesh_path.exists():
         raise FileNotFoundError(f"Mesh file not found: {mesh_path}")
 
@@ -84,7 +107,6 @@ def mesh_view(mesh_path):
         )
 
     gmsh.initialize()
-
     try:
         gmsh.open(str(mesh_path))
         gmsh.fltk.run()
