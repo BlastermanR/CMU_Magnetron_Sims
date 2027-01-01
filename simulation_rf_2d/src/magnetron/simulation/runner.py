@@ -13,11 +13,13 @@ import numpy as np
 from dolfinx.io import gmsh
 from mpi4py import MPI
 
+from ..constants import ELEMENTARY_CHARGE
 from ..collisions.electron_argon import bundled_argon_provenance
 from ..collisions.gas import ArgonGas
 from ..collisions.ion_argon import COVERAGE_POLICY, load_ion_argon_data
 from ..collisions.lxcat import make_argon_collision_data
 from ..config.loader import load_config
+from ..diagnostics.analysis import impact_flux, rf_phase, sheath_edge_from_profile, velocity_moments
 from ..fields.magnetostatic import MagnetostaticSimulation
 from ..fields.pic_electrostatic import PICElectrostaticSolver
 from ..geometry.domain import GasMesh
@@ -76,7 +78,7 @@ def _population_from_checkpoint(arrays, next_id):
 def run_particles(
     config, results_dir, *, ion_data_path=None, collisionless=False, materials=None,
     resume=False, steps=None, checkpoint_every_steps=100,
-    max_particles=MAX_PARTICLES, max_events=MAX_EVENTS_PER_STEP,
+    max_particles=MAX_PARTICLES, max_events=MAX_EVENTS_PER_STEP, track_id_stride=10,
 ):
     """Run or resume from an accepted field step and return a compact summary.
 
@@ -90,6 +92,7 @@ def run_particles(
     for name, value in (
         ("checkpoint_every_steps", checkpoint_every_steps),
         ("max_particles", max_particles), ("max_events", max_events),
+        ("track_id_stride", track_id_stride),
     ):
         if type(value) is not int or value < 1:
             raise ValueError(f"{name} must be a positive integer")
@@ -131,7 +134,10 @@ def run_particles(
         "code_sha256": _version_hash(),
         "mesh_sha256": sha256(mesh_path.read_bytes()).hexdigest(),
         "config": asdict(config),
+        "diagnostics": {"version": 1, "phase_zero": "sine crosses zero rising", "phase_units": "cycles [0,1)", "track_sampling": "particle ID divisible by track_id_stride", "track_id_stride": track_id_stride, "observation_start_s": 0.0, "cell_energy_sample": "all electrons at output steps"},
+        "surface_patches": {str(b.patch_id): {"surface_id": b.surface_id, "area_m2": b.area_m2} for b in gas_mesh.boundaries},
         "surface_materials": {name: asdict(model) for name, model in materials.items()},
+        "impact_batches": {"directory": "impact_batches", "commit_rule": "only batches with step <= checkpoint steps are committed"},
         "electron_collisions": bundled_argon_provenance() if electrons is not None else None,
         "ion_collisions": None if ions is None else {
             "source": ions.source, "version": ions.version, "sha256": ions.data_sha256,
@@ -159,6 +165,7 @@ def run_particles(
             "fingerprint": fingerprint, "time_s": 0.0, "steps": 0, "seed": asdict(seed),
             "impacts": [], "fast_neutrals": [], "collisions": {}, "outside_coverage": {},
             "wall_charge_c": {}, "exit_charge_c": 0.0, "samples": [],
+            "step_budgets": [], "collision_events": [],
         }
 
     def save():
@@ -169,7 +176,31 @@ def run_particles(
             "launch_rng": launch_rng.bit_generator.state,
             "collision_rng": rng.bit_generator.state,
         })
+        patch_areas = {str(boundary.patch_id): boundary.area_m2
+                       for boundary in gas_mesh.boundaries}
+        flux = {}
+        if state["time_s"] > 0:
+            flux = {
+                species: impact_flux(state["impacts"], patch_areas, 0.0, state["time_s"], species)
+                for species in ("electron", "argon_ion")
+            }
+        _atomic_json(directory / "diagnostics.json", {
+            "version": 1,
+            "surface_flux": flux,
+            "observation_start_s": 0.0,
+            "observation_end_s": state["time_s"],
+            "impacts": state["impacts"],
+            "samples": state["samples"],
+            "step_budgets": state["step_budgets"],
+            "collision_events": state["collision_events"],
+            "wall_charge_c": state["wall_charge_c"],
+            "exit_charge_c": state["exit_charge_c"],
+            "collisions": state["collisions"],
+            "outside_coverage": state["outside_coverage"],
+        })
 
+    batch_dir = directory / "impact_batches"
+    batch_dir.mkdir(exist_ok=True)
     _atomic_json(directory / "manifest.json", manifest)
     waveform = RFWaveform(
         config.electric.frequency_hz, config.electric.rf_voltage_peak_v,
@@ -226,21 +257,127 @@ def run_particles(
             raise
 
         if index % stride == 0:
+            cells = [gas_mesh.locate_gas_cell(*position) for position in population.positions_m]
+            moments = []
+            electron_samples = []
+            tracks = []
+            for cell in sorted(set(cells)):
+                indices = np.flatnonzero(np.asarray(cells) == cell)
+                for species in ("electron", "argon_ion"):
+                    selected = indices[population.species[indices] == species]
+                    if len(selected) == 0:
+                        continue
+                    charge, mass = SPECIES[species]
+                    values = velocity_moments(
+                        population.velocities_m_per_s[selected], population.weights[selected],
+                        mass, gas_mesh.cell_volumes_m3[cell],
+                    )
+                    values.update({"cell_id": int(cell), "species": species})
+                    values["current_density_a_per_m2"] = (
+                        charge * values["density_per_m3"] * np.asarray(values["drift_m_per_s"])
+                    ).tolist()
+                    moments.append(values)
+                    if species == "electron":
+                        for particle in selected:
+                            velocity = population.velocities_m_per_s[particle]
+                            electron_samples.append({
+                                "cell_id": int(cell),
+                                "energy_ev": float(0.5 * mass * np.dot(velocity, velocity) / ELEMENTARY_CHARGE),
+                                "weight": float(population.weights[particle]),
+                            })
+            for particle in np.flatnonzero(population.ids % track_id_stride == 0):
+                tracks.append({
+                    "id": int(population.ids[particle]),
+                    "parent_id": int(population.parent_ids[particle]),
+                    "species": str(population.species[particle]),
+                    "position_m": population.positions_m[particle].tolist(),
+                    "velocity_m_per_s": population.velocities_m_per_s[particle].tolist(),
+                    "weight": float(population.weights[particle]),
+                })
+            # Estimate sheath location from cell densities along the target centerline.
+            start_y = config.geometry.target_thickness_m
+            end_y = float(gas_mesh.domain.geometry.x[:, 1].max())
+            distances = np.linspace(1e-9, end_y - start_y, 128)
+            density_by_cell = {
+                (entry["cell_id"], entry["species"]): entry["density_per_m3"]
+                for entry in moments
+            }
+            electron_profile = []
+            ion_profile = []
+            for distance in distances:
+                cell = gas_mesh.locate_gas_cell(0.0, start_y + distance)
+                electron_profile.append(density_by_cell.get((cell, "electron"), 0.0))
+                ion_profile.append(density_by_cell.get((cell, "argon_ion"), 0.0))
+            sheath_edges = {
+                str(threshold): sheath_edge_from_profile(
+                    distances, electron_profile, ion_profile, threshold
+                )
+                for threshold in (0.1, 0.5)
+            }
             state["samples"].append({
-                "time_s": time, "target_voltage_v": waveform.voltage(time),
+                "time_s": time, "phase_cycles": float(rf_phase(time, config.electric.frequency_hz)),
+                "target_voltage_v": waveform.voltage(time),
                 "live_particles": len(population), "field_energy_j": electric.field_energy_j,
+                "electrode_charge_c": electric.electrode_charge_c,
+                "potential_v": electric.potential.x.array.tolist(),
+                "moments": moments, "electron_energies": electron_samples, "tracks": tracks,
+                "sheath_edge_distance_m": sheath_edges,
             })
+        kinetic_before = float(
+            np.sum(0.5 * population.masses_kg * population.weights
+                   * np.sum(population.velocities_m_per_s ** 2, axis=1))
+        )
+        charge_before = float(np.dot(population.charges_c, population.weights))
         population = accepted.population
+        kinetic_after = float(
+            np.sum(0.5 * population.masses_kg * population.weights
+                   * np.sum(population.velocities_m_per_s ** 2, axis=1))
+        )
+        charge_after = float(np.dot(population.charges_c, population.weights))
         state["time_s"] = stop
         state["steps"] += 1
+        state["collision_events"].extend(accepted.collision_events)
+        batch_impacts = []
         for impact in accepted.impacts:
-            state["impacts"].append(asdict(impact))
+            impact_data = asdict(impact)
+            impact_data["collision_history"] = [event for event in state["collision_events"] if event["particle_id"] == impact.particle_id and event["time_s"] <= impact.time_s]
+            impact_data["phase_cycles"] = float(rf_phase(impact.time_s, config.electric.frequency_hz))
+            state["impacts"].append(impact_data)
+            batch_impacts.append(impact_data)
             if impact.outcome == "exit":
                 state["exit_charge_c"] += impact.weight * SPECIES[impact.species][0]
             else:
                 name = impact.boundary.surface_id
                 wall_charge = state["wall_charge_c"]
                 wall_charge[name] = wall_charge.get(name, 0.0) + impact.charge_to_surface_c
+        _atomic_json(batch_dir / f"step-{state['steps']:012d}.json", {
+            "step": state["steps"], "start_s": time, "end_s": stop, "impacts": batch_impacts,
+        })
+        state["step_budgets"].append({
+            "start_s": time, "end_s": stop,
+            "electric_work_j": dict(accepted.electric_work_j),
+            "mean_electric_power_w": {key: value / (stop - time) for key, value in accepted.electric_work_j.items()},
+            "collision_energy_loss_j": accepted.collision_energy_loss_j,
+            "kinetic_before_j": kinetic_before,
+            "kinetic_after_j": kinetic_after,
+            "charge_residual_c": charge_after - charge_before + sum(
+                impact.charge_to_surface_c
+                if impact.outcome != "exit" else impact.weight * SPECIES[impact.species][0]
+                for impact in accepted.impacts
+            ),
+            "particle_energy_residual_j": (
+                kinetic_after - kinetic_before - sum(accepted.electric_work_j.values())
+                + accepted.collision_energy_loss_j
+                + sum(impact.kinetic_energy_to_surface_j for impact in accepted.impacts)
+                + sum(impact.energy_ev * ELEMENTARY_CHARGE * impact.weight
+                      for impact in accepted.impacts if impact.outcome == "exit")
+            ),
+            "wall_kinetic_energy_j": sum(impact.kinetic_energy_to_surface_j for impact in accepted.impacts),
+            "exit_kinetic_energy_j": sum(
+                impact.energy_ev * ELEMENTARY_CHARGE * impact.weight
+                for impact in accepted.impacts if impact.outcome == "exit"
+            ),
+        })
         state["fast_neutrals"].extend(accepted.fast_neutrals)
         for name in ("collisions", "outside_coverage"):
             counts = Counter(state[name])
@@ -278,11 +415,12 @@ def main(argv=None):
     parser.add_argument("--collisionless", action="store_true")
     parser.add_argument("--resume", action="store_true")
     parser.add_argument("--steps", type=int, help="pause after this many accepted steps")
+    parser.add_argument("--track-id-stride", type=int, default=10, help="record particles whose ID is divisible by this value")
     args = parser.parse_args(argv)
     summary = run_particles(
         load_config(args.config_dir), args.results,
         ion_data_path=args.ion_data, collisionless=args.collisionless,
-        resume=args.resume, steps=args.steps,
+        resume=args.resume, steps=args.steps, track_id_stride=args.track_id_stride,
     )
     print(json.dumps(summary, indent=2))
 

@@ -182,6 +182,14 @@ class GasMesh:
             )
         self.boundaries = tuple(boundaries)
         self._positions = vertex_positions
+        facet_points = np.asarray(
+            [[vertex_positions[v] for v in boundary.vertices] for boundary in boundaries]
+        ).reshape(-1, 2, 2)
+        facet_lengths = np.linalg.norm(facet_points[:, 1] - facet_points[:, 0], axis=1)
+        # Keep points accepted by the relative tolerance at either facet endpoint.
+        facet_padding = CROSSING_RELATIVE_TOLERANCE * facet_lengths[:, None]
+        self._facet_lower = facet_points.min(axis=1) - facet_padding
+        self._facet_upper = facet_points.max(axis=1) + facet_padding
 
     def locate_gas_cell(self, x, y):
         """Return the original mesh cell index or None outside the gas."""
@@ -206,8 +214,18 @@ class GasMesh:
         scale = np.linalg.norm(motion)
         if scale == 0:
             return None
+        # Reject distant facets before evaluating the line intersection.
+        # Pad the flight bounds for crossings allowed just outside its endpoints.
+        padding = CROSSING_RELATIVE_TOLERANCE * scale
+        lower = np.minimum(start, end) - padding
+        upper = np.maximum(start, end) + padding
+        nearby = np.flatnonzero(
+            np.all((self._facet_lower <= upper) & (self._facet_upper >= lower), axis=1)
+        )
+
         candidates = []
-        for boundary in self.boundaries:
+        for index in nearby:
+            boundary = self.boundaries[index]
             a, b = (self._positions[v] for v in boundary.vertices)
             normal = np.asarray(boundary.normal)
             # A negative normal component moves out of the gas.

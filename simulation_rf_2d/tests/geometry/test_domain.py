@@ -78,6 +78,18 @@ class GasMeshTests(unittest.TestCase):
         self.assertEqual(outward_hit.fraction, 0)
         self.assertEqual(outward_hit.boundary.surface_id, "Target")
 
+    def test_endpoint_within_crossing_tolerance_is_counted_as_contact(self):
+        gas = self.create_mesh()
+
+        # The endpoint is just inside the gas but within the hit tolerance.
+        endpoint = (0.5 - 1e-13, 0.3)
+        hit = gas.first_crossing((0.25, 0.3), endpoint)
+
+        self.assertIsNotNone(hit)
+        self.assertEqual(hit.boundary.surface_id, "Target")
+        self.assertEqual(hit.fraction, 1.0, "Contact is clamped to the flight endpoint")
+        self.assertEqual(hit.position_m, endpoint)
+
     def test_outer_edge_is_classified_as_numerical_exit(self):
         gas = self.create_mesh()
         hit = gas.first_crossing((0.1, 0.3), (-1, 0.3))

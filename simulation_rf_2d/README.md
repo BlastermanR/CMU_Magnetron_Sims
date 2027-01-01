@@ -4,8 +4,8 @@ The RF project runs a serial, electrostatic particle-in-cell simulation with
 Monte Carlo collisions. The target voltage follows the configured RF waveform.
 
 Edit `config/hardware.yaml` and `config/simulation.yaml` to set geometry, gas,
-drive and particle parameters. The checked-in configuration is a short smoke
-run. The PIC timestep controls the field and particle update. The output
+drive and particle parameters. The checked-in configuration covers about three
+RF cycles. The PIC timestep controls the field and particle update. The output
 interval controls recording.
 
 Run `notebooks/run_simulation.ipynb` in the magnetron Python environment, or

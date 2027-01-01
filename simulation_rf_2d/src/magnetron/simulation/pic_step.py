@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from ..constants import ELEMENTARY_CHARGE
 from ..collisions.electron_argon import (
     advance_optical_depth,
     collide_electron,
@@ -26,6 +27,9 @@ class StepResult:
     fast_neutrals: list[dict] = field(default_factory=list)
     collisions: Counter = field(default_factory=Counter)
     outside_coverage: Counter = field(default_factory=Counter)
+    electric_work_j: Counter = field(default_factory=Counter)
+    collision_energy_loss_j: float = 0.0
+    collision_events: list[dict] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -134,6 +138,14 @@ def advance_particles(
                         continue
                 break
 
+            # The Boris magnetic rotation does no work. Kinetic change over
+            # this collision-free portion measures electric work.
+            flight_velocity = event_velocity if gas_event else end_velocity
+            result.electric_work_j[species] += (
+                0.5 * mass * weight
+                * (np.dot(flight_velocity, flight_velocity) - np.dot(velocity, velocity))
+            )
+
             if not gas_event and crossing is None:
                 if time + flight <= time:
                     raise RuntimeError(f"particle {particle_id} cannot advance time")
@@ -168,6 +180,19 @@ def advance_particles(
                             "velocity_m_per_s": event.neutral_velocity_m_per_s.tolist(),
                         })
                 result.collisions[f"{species}:{event.kind}"] += 1
+                result.collision_events.append({
+                    "particle_id": particle_id, "species": species,
+                    "kind": event.kind, "time_s": time,
+                })
+                if species == "electron":
+                    result.collision_energy_loss_j += (
+                        weight * ELEMENTARY_CHARGE
+                        * (event.threshold_loss_ev + event.neutral_recoil_energy_ev)
+                    )
+                else:
+                    result.collision_energy_loss_j += (
+                        weight * ELEMENTARY_CHARGE * event.neutral_energy_change_ev
+                    )
                 depth = rng.exponential()
                 continue
 
