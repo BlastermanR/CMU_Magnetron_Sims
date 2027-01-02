@@ -83,5 +83,46 @@ int main(int argc, char **argv) {
             return 1;
         }
     }
+
+    const auto zero_e = upload("zero electric", {0, 0, 0});
+    const auto uniform_e = upload("uniform electric", {0, 2, 2});
+    const auto uniform_b = upload("uniform magnetic", {1, 1, 1, 1, 1});
+    const auto zero_b = upload("zero magnetic", {0, 0, 0, 0, 0});
+    FieldGather electric, magnetic, free_flight;
+    if (electric.bind(depositor.lookup(), uniform_e, zero_e, {}, {}) != RF_OK ||
+        magnetic.bind(depositor.lookup(), zero_e, zero_e, uniform_b, zero_b) != RF_OK ||
+        free_flight.bind(depositor.lookup(), zero_e, zero_e, {}, {}) != RF_OK) return 1;
+    Kokkos::View<rf_particle *, MeshLookup::MemorySpace> moved("moved", 6);
+    Kokkos::View<int *, MeshLookup::MemorySpace> push_ok("push status", 6);
+    Kokkos::parallel_for("Boris tests", Kokkos::RangePolicy<MeshLookup::ExecutionSpace>(exec, 0, 6),
+        KOKKOS_LAMBDA(int i) {
+            rf_particle particle{};
+            particle.id = 7;
+            particle.weight = 12;
+            particle.position_m[0] = 0.25;
+            particle.position_m[1] = 0.25;
+            particle.velocity_m_per_s[1] = 0.1;
+            if (i == 3) particle.position_m[0] = 1.9;
+            rf_particle result = particle;
+            const double dt = i == 4 ? 0.0 : (i == 5 ? -1.0 : 0.2);
+            const double ratio = i == 2 ? -1.0 : 1.0;
+            push_ok(i) = advance_boris(i == 0 ? electric : (i == 1 || i == 2 ? magnetic : free_flight),
+                                       particle, ratio, dt, result);
+            moved(i) = result;
+        });
+    exec.fence();
+    const auto pushed = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace{}, moved);
+    const auto ok = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace{}, push_ok);
+    if (!ok(0) || !near(pushed(0).velocity_m_per_s[0], 0.4) ||
+        !near(pushed(0).position_m[0], 0.29) ||
+        !near(pushed(0).position_m[1], 0.27) || pushed(0).id != 7 || pushed(0).weight != 12 ||
+        !ok(1) || !ok(2) || pushed(1).velocity_m_per_s[2] >= 0 ||
+        pushed(2).velocity_m_per_s[2] <= 0 ||
+        !near(std::hypot(pushed(1).velocity_m_per_s[1], pushed(1).velocity_m_per_s[2]), 0.1) ||
+        ok(3) || !near(pushed(3).position_m[0], 1.9) ||
+        !ok(4) || !near(pushed(4).position_m[1], 0.25) || ok(5)) {
+        std::fprintf(stderr, "FAIL: Boris particle advance\n");
+        return 1;
+    }
     return 0;
 }
