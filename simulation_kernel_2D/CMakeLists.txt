@@ -47,6 +47,7 @@ add_library(simulation_kernel_2D SHARED
     src/gpu_code/deposition/deposit.cpp
     src/gpu_code/poisson/poisson.cpp
     src/gpu_code/advancement/push.cpp
+    src/gpu_code/util/mesh_lookup.cpp
     src/gpu_code/advancement/events.cpp
     src/gpu_code/advancement/collisions.cpp
     src/gpu_code/advancement/surfaces.cpp
@@ -71,7 +72,8 @@ if(BUILD_TESTING)
     target_include_directories(test_drive PRIVATE src)
     add_test(NAME drive COMMAND test_drive)
 
-    add_executable(test_deposit tests/test_deposit.cpp src/gpu_code/deposition/deposit.cpp)
+    add_executable(test_deposit tests/test_deposit.cpp
+        src/gpu_code/deposition/deposit.cpp src/gpu_code/util/mesh_lookup.cpp)
     target_compile_features(test_deposit PRIVATE cxx_std_17)
     target_include_directories(test_deposit PRIVATE src)
     target_link_libraries(test_deposit PRIVATE Kokkos::kokkos)
@@ -82,4 +84,12 @@ if(BUILD_TESTING)
     target_include_directories(test_poisson PRIVATE src)
     target_link_libraries(test_poisson PRIVATE Kokkos::kokkos)
     add_test(NAME poisson COMMAND test_poisson)
+
+    add_executable(test_push tests/test_push.cpp
+        src/gpu_code/advancement/push.cpp src/gpu_code/util/mesh_lookup.cpp
+        src/gpu_code/deposition/deposit.cpp)
+    target_compile_features(test_push PRIVATE cxx_std_17)
+    target_include_directories(test_push PRIVATE src)
+    target_link_libraries(test_push PRIVATE Kokkos::kokkos)
+    add_test(NAME field_gather COMMAND test_push)
 endif()
