@@ -7,6 +7,8 @@
 #include <cstddef>
 #include <vector>
 
+inline constexpr int air_region_tag = 1;
+
 // A linear triangular element and the physical group assigned to its surface.
 struct MeshTriangle {
     std::array<std::size_t, 3> nodes;

@@ -169,7 +169,7 @@ int read_triangles(SimulationSetup &setup,
         return RF_INTERNAL_ERROR;
     }
 
-    const std::unordered_set<int> required{1, 2, 10, 11, 12, 20, 30, 31};
+    const std::unordered_set<int> required{air_region_tag, 2, 10, 11, 12, 20, 30, 31};
     std::unordered_set<int> found;
     std::unordered_set<int> tagged_entities;
     for (size_t i = 0; i < group_values; i += 2) {

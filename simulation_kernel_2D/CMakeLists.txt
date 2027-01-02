@@ -40,12 +40,14 @@ else()
     message(STATUS "clang-format not found; skipping source formatting")
 endif()
 
-add_library(simulation_kernel_2D SHARED src/main.cpp src/setup.cpp src/Drive.cpp)
+add_library(simulation_kernel_2D SHARED
+    src/main.cpp src/setup.cpp src/Drive.cpp src/gpu_code/deposit.cpp
+)
 if(TARGET format)
     add_dependencies(simulation_kernel_2D format)
 endif()
 target_compile_features(simulation_kernel_2D PRIVATE cxx_std_17)
-target_include_directories(simulation_kernel_2D PRIVATE ${GMSH_INCLUDE_DIR})
+target_include_directories(simulation_kernel_2D PRIVATE src ${GMSH_INCLUDE_DIR})
 target_link_libraries(simulation_kernel_2D PRIVATE Kokkos::kokkos ${GMSH_LIBRARY})
 target_compile_definitions(simulation_kernel_2D PRIVATE SIMULATION_KERNEL_BUILD)
 set_target_properties(simulation_kernel_2D PROPERTIES
@@ -59,4 +61,10 @@ if(BUILD_TESTING)
     target_compile_features(test_drive PRIVATE cxx_std_17)
     target_include_directories(test_drive PRIVATE src)
     add_test(NAME drive COMMAND test_drive)
+
+    add_executable(test_deposit tests/test_deposit.cpp src/gpu_code/deposit.cpp)
+    target_compile_features(test_deposit PRIVATE cxx_std_17)
+    target_include_directories(test_deposit PRIVATE src)
+    target_link_libraries(test_deposit PRIVATE Kokkos::kokkos)
+    add_test(NAME deposit COMMAND test_deposit)
 endif()
