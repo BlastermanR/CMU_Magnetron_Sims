@@ -92,4 +92,14 @@ if(BUILD_TESTING)
     target_include_directories(test_push PRIVATE src)
     target_link_libraries(test_push PRIVATE Kokkos::kokkos)
     add_test(NAME field_gather COMMAND test_push)
+
+    add_executable(test_events tests/test_events.cpp
+        src/gpu_code/advancement/events.cpp
+        src/gpu_code/advancement/collisions.cpp
+        src/gpu_code/advancement/surfaces.cpp
+        src/gpu_code/advancement/push.cpp src/gpu_code/util/mesh_lookup.cpp)
+    target_compile_features(test_events PRIVATE cxx_std_17)
+    target_include_directories(test_events PRIVATE src)
+    target_link_libraries(test_events PRIVATE Kokkos::kokkos)
+    add_test(NAME particle_events COMMAND test_events)
 endif()
