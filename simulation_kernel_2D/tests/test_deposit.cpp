@@ -1,4 +1,4 @@
-#include "gpu_code/deposit.h"
+#include "gpu_code/deposition/deposit.h"
 #include "constants.h"
 
 #include <cmath>

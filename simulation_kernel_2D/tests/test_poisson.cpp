@@ -1,4 +1,4 @@
-#include "gpu_code/poisson.h"
+#include "gpu_code/poisson/poisson.h"
 #include "constants.h"
 
 #include <cmath>

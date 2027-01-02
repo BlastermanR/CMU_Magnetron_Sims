@@ -41,7 +41,16 @@ else()
 endif()
 
 add_library(simulation_kernel_2D SHARED
-    src/main.cpp src/setup.cpp src/Drive.cpp src/gpu_code/deposit.cpp src/gpu_code/poisson.cpp
+    src/main.cpp
+    src/setup.cpp
+    src/Drive.cpp
+    src/gpu_code/deposition/deposit.cpp
+    src/gpu_code/poisson/poisson.cpp
+    src/gpu_code/advancement/push.cpp
+    src/gpu_code/advancement/events.cpp
+    src/gpu_code/advancement/collisions.cpp
+    src/gpu_code/advancement/surfaces.cpp
+    src/gpu_code/advancement/commit.cpp
 )
 if(TARGET format)
     add_dependencies(simulation_kernel_2D format)
@@ -62,13 +71,13 @@ if(BUILD_TESTING)
     target_include_directories(test_drive PRIVATE src)
     add_test(NAME drive COMMAND test_drive)
 
-    add_executable(test_deposit tests/test_deposit.cpp src/gpu_code/deposit.cpp)
+    add_executable(test_deposit tests/test_deposit.cpp src/gpu_code/deposition/deposit.cpp)
     target_compile_features(test_deposit PRIVATE cxx_std_17)
     target_include_directories(test_deposit PRIVATE src)
     target_link_libraries(test_deposit PRIVATE Kokkos::kokkos)
     add_test(NAME deposit COMMAND test_deposit)
 
-    add_executable(test_poisson tests/test_poisson.cpp src/gpu_code/poisson.cpp)
+    add_executable(test_poisson tests/test_poisson.cpp src/gpu_code/poisson/poisson.cpp)
     target_compile_features(test_poisson PRIVATE cxx_std_17)
     target_include_directories(test_poisson PRIVATE src)
     target_link_libraries(test_poisson PRIVATE Kokkos::kokkos)
