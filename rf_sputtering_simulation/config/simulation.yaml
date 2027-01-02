@@ -23,6 +23,9 @@ mesh:
   min_size_m: 0.0001
   max_size_m: 0.001
 
+particle_region:
+  buffer_below_target_m: 0.003
+
 pic:
   time_step_s: 1.0e-11
   out_of_plane_depth_m: 0.01

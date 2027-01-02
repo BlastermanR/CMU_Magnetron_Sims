@@ -22,7 +22,28 @@ endif()
 find_path(GMSH_INCLUDE_DIR gmsh.h REQUIRED)
 find_library(GMSH_LIBRARY NAMES gmsh REQUIRED)
 
+find_program(CLANG_FORMAT_EXECUTABLE NAMES
+    clang-format clang-format-20 clang-format-19 clang-format-18
+    clang-format-17 clang-format-16 clang-format-15 clang-format-14
+)
+if(CLANG_FORMAT_EXECUTABLE)
+    file(GLOB_RECURSE FORMAT_SOURCES CONFIGURE_DEPENDS
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/*.h"
+    )
+    add_custom_target(format
+        COMMAND "${CLANG_FORMAT_EXECUTABLE}" -i ${FORMAT_SOURCES}
+        COMMENT "Formatting kernel sources"
+        VERBATIM
+    )
+else()
+    message(STATUS "clang-format not found; skipping source formatting")
+endif()
+
 add_library(simulation_kernel_2D SHARED src/main.cpp src/setup.cpp)
+if(TARGET format)
+    add_dependencies(simulation_kernel_2D format)
+endif()
 target_compile_features(simulation_kernel_2D PRIVATE cxx_std_17)
 target_include_directories(simulation_kernel_2D PRIVATE ${GMSH_INCLUDE_DIR})
 target_link_libraries(simulation_kernel_2D PRIVATE Kokkos::kokkos ${GMSH_LIBRARY})

@@ -70,7 +70,15 @@ typedef struct {
     double mu_r_backing;
     uint64_t launch_seed;
     uint64_t collision_seed;
+    double particle_x_min_m;
+    double particle_x_max_m;
+    double particle_y_min_m;
+    double particle_y_max_m;
 } rf_config;
+
+typedef struct {
+    double x_min_m, x_max_m, y_min_m, y_max_m;
+} rf_particle_box;
 
 typedef struct {
     uint64_t completed_steps;
@@ -119,6 +127,7 @@ SIMULATION_API void rf_destroy(rf_simulation *simulation);
 /* Advance up to max_steps, stopping at the configured duration. */
 SIMULATION_API int rf_advance(rf_simulation *simulation, uint64_t max_steps);
 SIMULATION_API int rf_get_progress(const rf_simulation *simulation, rf_progress *out);
+SIMULATION_API int rf_get_particle_box(const rf_simulation *simulation, rf_particle_box *out);
 SIMULATION_API int rf_get_diagnostics(const rf_simulation *simulation, rf_diagnostics *out);
 
 /* Use a null buffer and zero capacity to query the required count.

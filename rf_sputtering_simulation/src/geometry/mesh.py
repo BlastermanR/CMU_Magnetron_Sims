@@ -91,9 +91,22 @@ class MagnetronMesh:
             gmsh.model.setPhysicalName(SURFACE_DIMENSION, physical_tag, physical_name)
 
 
-def save_mesh_svg(mesh_path, svg_path):
-    """Plot the linear triangles of a Gmsh mesh and save them as an SVG."""
+def save_mesh_svg(mesh_path, svg_path, *, particle_box=None):
+    """Plot tagged materials, the full mesh, and an optional particle box."""
+    from matplotlib.collections import PolyCollection
     from matplotlib.figure import Figure
+    from matplotlib.patches import Patch, Rectangle
+
+    # Related physical groups share a color, while retaining their separate
+    # tags in the mesh consumed by the simulation.
+    materials = (
+        ("Target", "#dda85a", (TARGET_REGION_TAG,)),
+        ("Magnets", "#9770b5", (INNER_MAGNET_REGION_TAG,
+                                  OUTER_MAGNET_LEFT_REGION_TAG,
+                                  OUTER_MAGNET_RIGHT_REGION_TAG)),
+        ("Backing plate", "#8896a4", (BACKING_PLATE_REGION_TAG,)),
+        ("Anodes", "#74b9a2", (ANODE_LEFT_REGION_TAG, ANODE_RIGHT_REGION_TAG)),
+    )
 
     if gmsh.isInitialized():
         raise RuntimeError("Finalize Gmsh before exporting the mesh plot.")
@@ -103,6 +116,18 @@ def save_mesh_svg(mesh_path, svg_path):
         gmsh.open(str(mesh_path))
         node_tags, coordinates, _ = gmsh.model.mesh.getNodes()
         _, triangle_nodes = gmsh.model.mesh.getElementsByType(2)
+        groups = set(gmsh.model.getPhysicalGroups(SURFACE_DIMENSION))
+        material_nodes = {}
+        for name, _, physical_tags in materials:
+            blocks = []
+            for physical_tag in physical_tags:
+                if (SURFACE_DIMENSION, physical_tag) not in groups:
+                    continue
+                for entity in gmsh.model.getEntitiesForPhysicalGroup(SURFACE_DIMENSION, physical_tag):
+                    _, nodes = gmsh.model.mesh.getElementsByType(2, entity)
+                    if nodes.size:
+                        blocks.append(nodes.reshape(-1, 3))
+            material_nodes[name] = blocks
     finally:
         gmsh.finalize()
 
@@ -117,7 +142,28 @@ def save_mesh_svg(mesh_path, svg_path):
     points_mm = coordinates.reshape(-1, 3) * 1000
     figure = Figure(figsize=(9, 7), layout="constrained")
     axes = figure.subplots()
-    axes.triplot(points_mm[:, 0], points_mm[:, 1], triangles, linewidth=0.3)
+    legend = []
+    for name, color, _ in materials:
+        polygons = [points_mm[[node_indices[tag] for tag in nodes], :2]
+                    for block in material_nodes[name] for nodes in block]
+        if polygons:
+            axes.add_collection(PolyCollection(polygons, facecolors=color,
+                                               edgecolors="none", zorder=1))
+            legend.append(Patch(facecolor=color, label=name))
+    axes.triplot(points_mm[:, 0], points_mm[:, 1], triangles,
+                 color="#5084a4", linewidth=0.3, zorder=2)
+    if particle_box is not None:
+        box_outline = Rectangle(
+            (particle_box.x_min_m * 1000, particle_box.y_min_m * 1000),
+            (particle_box.x_max_m - particle_box.x_min_m) * 1000,
+            (particle_box.y_max_m - particle_box.y_min_m) * 1000,
+            fill=False, edgecolor="crimson", linewidth=2, linestyle="--",
+            label="Particle simulation box", zorder=5,
+        )
+        axes.add_patch(box_outline)
+        legend.append(box_outline)
+    if legend:
+        axes.legend(handles=legend, loc="upper left", bbox_to_anchor=(1.01, 1))
     axes.set(xlabel="x (mm)", ylabel="y (mm)", aspect="equal")
 
     svg_path = Path(svg_path)

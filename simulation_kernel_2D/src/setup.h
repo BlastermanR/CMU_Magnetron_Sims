@@ -7,17 +7,20 @@
 #include <cstddef>
 #include <vector>
 
+// A linear triangular element and the physical group assigned to its surface.
 struct MeshTriangle {
     std::array<std::size_t, 3> nodes;
     int physical_tag;
 };
 
+// Mesh data prepared for the native simulation.
 struct SimulationSetup {
     rf_config config;
     std::vector<std::array<double, 2>> nodes;
     std::vector<MeshTriangle> triangles;
 };
 
-SimulationSetup load_setup(const rf_config &config, const char *mesh_path);
+// Prepare a complete setup and report its status without exposing exceptions.
+int load_setup(const rf_config *config, const char *mesh_path, SimulationSetup &setup);
 
 #endif

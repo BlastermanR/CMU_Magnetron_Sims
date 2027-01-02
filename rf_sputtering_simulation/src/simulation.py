@@ -42,6 +42,10 @@ class _NativeConfig(ctypes.Structure):
         ("mu_r_backing", ctypes.c_double),
         ("launch_seed", ctypes.c_uint64),
         ("collision_seed", ctypes.c_uint64),
+        ("particle_x_min_m", ctypes.c_double),
+        ("particle_x_max_m", ctypes.c_double),
+        ("particle_y_min_m", ctypes.c_double),
+        ("particle_y_max_m", ctypes.c_double),
     ]
 
     @classmethod
@@ -56,7 +60,14 @@ class _NativeConfig(ctypes.Structure):
             magnetic.remanence_t, magnetic.mu_r_air, magnetic.mu_r_magnet, magnetic.mu_r_backing,
             _uint64(config.simulation["launch_seed"], "launch_seed"),
             _uint64(config.simulation["collision_seed"], "collision_seed"),
+            config.particle_box.x_min_m, config.particle_box.x_max_m,
+            config.particle_box.y_min_m, config.particle_box.y_max_m,
         )
+
+
+class ParticleBox(ctypes.Structure):
+    _fields_ = [(name, ctypes.c_double) for name in
+                ("x_min_m", "x_max_m", "y_min_m", "y_max_m")]
 
 
 class Progress(ctypes.Structure):
@@ -152,7 +163,7 @@ class Simulation:
         library = self._library
 
         # Confirm that the loaded native library matches this Python wrapper.
-        if _bind(library, "rf_abi_version", ctypes.c_uint32)() != 1:
+        if _bind(library, "rf_abi_version", ctypes.c_uint32)() != 2:
             raise RuntimeError("Unsupported RF simulation library ABI. Rebuild the library.")
 
         # Reuse these ctypes definitions when declaring the native functions below.
@@ -173,6 +184,7 @@ class Simulation:
         _bind(library, "rf_destroy", None, handle)
         _bind(library, "rf_advance", status, handle, ctypes.c_uint64)
         _bind(library, "rf_get_progress", status, handle, ctypes.POINTER(Progress))
+        _bind(library, "rf_get_particle_box", status, handle, ctypes.POINTER(ParticleBox))
         _bind(library, "rf_get_diagnostics", status, handle, ctypes.POINTER(Diagnostics))
         _bind(
             library,
@@ -251,6 +263,11 @@ class Simulation:
     def diagnostics(self) -> Diagnostics:
         result = Diagnostics()
         self._call(self._library.rf_get_diagnostics, ctypes.byref(result))
+        return result
+
+    def particle_box(self) -> ParticleBox:
+        result = ParticleBox()
+        self._call(self._library.rf_get_particle_box, ctypes.byref(result))
         return result
 
     def _read_array(self, function, element_type, *args):

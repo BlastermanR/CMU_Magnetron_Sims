@@ -6,7 +6,11 @@ from pathlib import Path
 
 import yaml
 
-from .parameters import GeometryParameters, MagneticParameters, MeshSettings, ElectrostaticParameters, PICParameters
+from .parameters import (
+    AIR_DOMAIN_HEIGHT_M, AIR_DOMAIN_WIDTH_M, TARGET_BOTTOM_Y_M,
+    ElectrostaticParameters, GeometryParameters, MagneticParameters, MeshSettings,
+    ParticleBox, PICParameters,
+)
 
 
 @dataclass(frozen=True)
@@ -20,6 +24,7 @@ class Configuration:
     simulation: dict
     gas: dict
     pic: PICParameters
+    particle_box: ParticleBox
 
 
 def _mapping(value, keys, location):
@@ -55,11 +60,13 @@ def load_config(config_dir=None):
     hardware = _mapping(
         read("hardware.yaml"), ("geometry", "magnetic"), "hardware"
     )
-    settings = _mapping(
-        read("simulation.yaml"),
-        ("simulation", "gas", "electric", "mesh", "pic"),
-        "simulation file",
-    )
+    settings = read("simulation.yaml")
+    if not isinstance(settings, dict):
+        raise ValueError("simulation file must be a mapping")
+    settings = dict(settings)
+    settings.setdefault("particle_region", {"buffer_below_target_m": 0.003})
+    _mapping(settings, ("simulation", "gas", "electric", "mesh", "pic", "particle_region"),
+             "simulation file")
 
     pic_settings = settings["pic"]
     if not isinstance(pic_settings, dict):
@@ -131,6 +138,15 @@ def load_config(config_dir=None):
     if mesh["min_size_m"] > mesh["max_size_m"]:
         raise ValueError("mesh.min_size_m must not exceed mesh.max_size_m")
 
+    region = _mapping(settings["particle_region"], ("buffer_below_target_m",), "particle_region")
+    buffer_m = _number(region["buffer_below_target_m"], "particle_region.buffer_below_target_m",
+                       nonnegative=True)
+    lower = TARGET_BOTTOM_Y_M + geometry["target_thickness_m"] - buffer_m
+    if not -AIR_DOMAIN_HEIGHT_M / 2 <= lower < AIR_DOMAIN_HEIGHT_M / 2:
+        raise ValueError("particle region lower edge must be inside the field domain")
+    particle_box = ParticleBox(-AIR_DOMAIN_WIDTH_M / 2, AIR_DOMAIN_WIDTH_M / 2,
+                               lower, AIR_DOMAIN_HEIGHT_M / 2)
+
     # Validate voltage and time settings.
     for key, value in electric.items():
         _number(value, f"electric.{key}", positive=key in ("eps_r_air", "frequency_hz"), nonnegative=key == "rf_voltage_peak_v")
@@ -167,4 +183,5 @@ def load_config(config_dir=None):
         simulation=clock,
         gas=gas,
         pic=pic,
+        particle_box=particle_box,
     )

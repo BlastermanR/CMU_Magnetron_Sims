@@ -2,6 +2,20 @@
 
 from dataclasses import dataclass
 
+AIR_DOMAIN_WIDTH_M = 0.08
+AIR_DOMAIN_HEIGHT_M = 0.06
+TARGET_BOTTOM_Y_M = 0.0
+
+
+@dataclass(frozen=True)
+class ParticleBox:
+    """Particle-region limits in the field-mesh coordinate system."""
+
+    x_min_m: float
+    x_max_m: float
+    y_min_m: float
+    y_max_m: float
+
 
 @dataclass(frozen=True)
 class GeometryParameters:

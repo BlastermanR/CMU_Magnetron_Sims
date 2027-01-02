@@ -1,0 +1,1 @@
+// Genetates the Log Data for the sim run with important data.

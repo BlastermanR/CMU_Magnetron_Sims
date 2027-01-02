@@ -12,6 +12,13 @@ jupyter notebook notebooks/setup.ipynb
 Gmsh also requires its system graphics libraries. The generated mesh is
 written to `results/magnetron.msh`.
 
+`config/simulation.yaml` sets `particle_region.buffer_below_target_m` (default
+3 mm). The particle box extends from that distance below the target's front
+face to the top and sides of the full field mesh. The notebook overlays it on
+`results/magnetron.svg`; it does not crop or alter the field mesh. Native setup
+validates and stores these bounds, available through `Simulation.particle_box()`.
+Particle motion and recording exits at the lower edge are future solver work.
+
 Build the shared library with `make` in `../simulation_kernel_2D`.
 The native build requires the Gmsh C++ headers and shared library. If Gmsh is
 installed in the active Python environment, provide its prefix with

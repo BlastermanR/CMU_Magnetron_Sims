@@ -4,17 +4,16 @@ from __future__ import annotations
 
 import gmsh
 
-from config.parameters import GeometryParameters
+from config.parameters import (
+    AIR_DOMAIN_HEIGHT_M, AIR_DOMAIN_WIDTH_M, TARGET_BOTTOM_Y_M, GeometryParameters,
+)
 
 
 # Fixed extent of the 2D computational air region, in metres.
-AIR_DOMAIN_WIDTH_M = 0.08
-AIR_DOMAIN_HEIGHT_M = 0.06
 
 # Gmsh uses dimension 2 for plane surfaces and z=0 for this 2D section.
 SURFACE_DIMENSION = 2
 SECTION_Z_M = 0.0
-TARGET_BOTTOM_Y_M = 0.0
 
 
 class MagnetronGeometry:
