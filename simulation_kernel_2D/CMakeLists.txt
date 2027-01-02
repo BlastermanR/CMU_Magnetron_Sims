@@ -40,7 +40,7 @@ else()
     message(STATUS "clang-format not found; skipping source formatting")
 endif()
 
-add_library(simulation_kernel_2D SHARED src/main.cpp src/setup.cpp)
+add_library(simulation_kernel_2D SHARED src/main.cpp src/setup.cpp src/Drive.cpp)
 if(TARGET format)
     add_dependencies(simulation_kernel_2D format)
 endif()
@@ -52,3 +52,11 @@ set_target_properties(simulation_kernel_2D PROPERTIES
     CXX_VISIBILITY_PRESET hidden
     VISIBILITY_INLINES_HIDDEN YES
 )
+
+include(CTest)
+if(BUILD_TESTING)
+    add_executable(test_drive tests/test_drive.cpp src/Drive.cpp)
+    target_compile_features(test_drive PRIVATE cxx_std_17)
+    target_include_directories(test_drive PRIVATE src)
+    add_test(NAME drive COMMAND test_drive)
+endif()
