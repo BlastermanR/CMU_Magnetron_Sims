@@ -1,0 +1,20 @@
+{
+  "bias_v": -100,
+  "rf_peak_v": 100,
+  "duration_s": 2e-7,
+  "wall_time_s": 295.760855757002,
+  "live_at_end": 851,
+  "primary_electrons": 3569,
+  "tracked_electrons": 3617,
+  "tracked_secondaries": 48,
+  "elastic": 661,
+  "excitations": 32,
+  "ionizations": 48,
+  "ionizations_per_primary": 0.013449145418884841,
+  "mean_track_time_ns": 37.71618934011419,
+  "completed": 851,
+  "left_domain": 2766,
+  "thermalized": 0,
+  "truncated_cascades": 0,
+  "evaluations": 22323621
+}

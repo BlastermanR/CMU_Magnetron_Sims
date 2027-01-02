@@ -1,0 +1,15 @@
+{
+  "mesh": "/home/ryanb/codespace/sputtering/CMU_Magnetron_Sims/simulation_rf_2d/results/pic-nprqfurb/magnetron.msh",
+  "parameters": {
+    "remanence_t": 2.0,
+    "mu_r_air": 1.0,
+    "mu_r_magnet": 1.05,
+    "mu_r_backing": 1.0
+  },
+  "fields": {
+    "A_z": "Magnetic vector potential [T m]",
+    "B_x": "Magnetic flux density x-component [T]",
+    "B_y": "Magnetic flux density y-component [T]",
+    "B_magnitude": "Magnetic flux density magnitude [T]"
+  }
+}

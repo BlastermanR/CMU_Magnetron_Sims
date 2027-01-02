@@ -1,0 +1,45 @@
+simulation:
+  duration_s: 2.0e-7
+  step_s: 2.0e-8
+  launch_seed: 123
+  collision_seed: 42
+
+gas:
+  pressure_pa: 0.2
+  temperature_k: 300.0
+  species:
+    - name: Ar
+      mole_fraction: 1.0
+
+electric:
+  frequency_hz: 14000000.0
+  rf_voltage_peak_v: 100.0
+  initial_bias_voltage: -100.0
+  ground_voltage_v: 0.0
+  eps_r_air: 1.0
+
+mesh:
+  min_size_m: 0.0001
+  max_size_m: 0.001
+
+electrons:
+  max_live_electrons: 1000
+  max_cascade_electrons: 32
+  integration:
+    method: boris
+    max_step_s: 5.0e-11
+    rtol: 1.0e-4
+    atol: 1.0e-8
+  source:
+    energy_min_ev: 1.0
+    energy_max_ev: 3.0
+    angular_std_deg: 10.0
+    target_offset_m: 0.0001
+    edge_margin_m: 0.0003
+
+field_updates:
+  plasma_feedback: false
+  electric:
+    enabled: true
+  magnetic:
+    enabled: false

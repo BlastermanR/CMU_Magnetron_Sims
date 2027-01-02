@@ -1,0 +1,61 @@
+{
+  "duration_s": 2e-07,
+  "rf_frequency_hz": 14000000.0,
+  "rf_voltage_peak_v": 100.0,
+  "launch_seed": 123,
+  "collision_seed": 42,
+  "primary_schedules_equal": true,
+  "runs": [
+    {
+      "bias_v": 0.0,
+      "peak_live_electrons": 127,
+      "primary_electrons": 1000,
+      "tracked_electrons": 1005,
+      "tracked_secondaries": 5,
+      "elastic": 56,
+      "excitations": 4,
+      "ionizations": 5,
+      "ionizations_per_primary": 0.005,
+      "mean_track_time_ns": 12.058684637047586,
+      "completed": 107,
+      "left_domain": 898,
+      "thermalized": 0,
+      "truncated_cascades": 0,
+      "evaluations": 2039004
+    },
+    {
+      "bias_v": -50.0,
+      "peak_live_electrons": 138,
+      "primary_electrons": 1000,
+      "tracked_electrons": 1003,
+      "tracked_secondaries": 3,
+      "elastic": 85,
+      "excitations": 4,
+      "ionizations": 3,
+      "ionizations_per_primary": 0.003,
+      "mean_track_time_ns": 16.857502248071444,
+      "completed": 119,
+      "left_domain": 884,
+      "thermalized": 0,
+      "truncated_cascades": 0,
+      "evaluations": 2887660
+    },
+    {
+      "bias_v": -100.0,
+      "peak_live_electrons": 247,
+      "primary_electrons": 1000,
+      "tracked_electrons": 1020,
+      "tracked_secondaries": 20,
+      "elastic": 161,
+      "excitations": 5,
+      "ionizations": 20,
+      "ionizations_per_primary": 0.02,
+      "mean_track_time_ns": 31.76968159396108,
+      "completed": 247,
+      "left_domain": 773,
+      "thermalized": 0,
+      "truncated_cascades": 0,
+      "evaluations": 5309179
+    }
+  ]
+}

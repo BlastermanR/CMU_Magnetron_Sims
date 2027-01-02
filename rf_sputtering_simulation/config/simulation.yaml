@@ -1,0 +1,35 @@
+# Exploratory prescribed-voltage run in pure argon.
+simulation:
+  # One microsecond spans 14 cycles at 14 MHz.
+  duration_s: 0.000001
+  launch_seed: 123
+  collision_seed: 42
+
+gas:
+  pressure_pa: 0.2
+  temperature_k: 300.0
+  species:
+    - name: Ar
+      mole_fraction: 1.0
+
+electric:
+  frequency_hz: 14000000.0
+  rf_voltage_peak_v: 100.0
+  initial_bias_voltage: -100.0
+  ground_voltage_v: 0.0
+  eps_r_air: 1.0
+
+mesh:
+  min_size_m: 0.0001
+  max_size_m: 0.001
+
+pic:
+  time_step_s: 1.0e-11
+  out_of_plane_depth_m: 0.01
+  initial_density_per_m3: 1.0e+14
+  # At the configured density this seeds about 187 pairs in the gas slice.
+  macro_particle_weight: 2.0e+7
+  electron_temperature_ev: 2.0
+  ion_temperature_ev: 0.026
+  # Record fields and sampled tracks every 2 ns, about 36 frames per RF cycle.
+  output_interval_s: 2.0e-9

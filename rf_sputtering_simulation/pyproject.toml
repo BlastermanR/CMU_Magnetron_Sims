@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rf-sputtering-simulation"
+version = "0.1.0"
+description = "RF sputtering simulation setup"
+requires-python = ">=3.12"
+dependencies = ["PyYAML>=6", "gmsh"]
+
+[project.optional-dependencies]
+notebook = ["jupyter", "ipykernel", "matplotlib"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+py-modules = ["simulation"]
